@@ -4,6 +4,7 @@
 # Nếu đặt RCLONE_REMOTE (ví dụ "gdrive:wischeck-backup") và đã cấu hình rclone cho user wischeck,
 # bản sao được đẩy ra ngoài máy.
 set -euo pipefail
+umask 077
 DIR=${BACKUP_DIR:-/var/backups/wischeck}
 KEEP=${BACKUP_KEEP:-7}
 DB=${PGDATABASE:-wischeck}
