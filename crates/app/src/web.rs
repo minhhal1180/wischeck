@@ -209,12 +209,14 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                 eligible: r.eligible,
                 provider_name: r.provider.name.clone(),
                 provider_slug: r.provider.slug.clone(),
+                // Chữ cái đầu của từ cuối: "Wise" → "W", "Demo D" → "D".
                 initial: r
                     .provider
                     .name
-                    .chars()
+                    .split_whitespace()
                     .last()
-                    .map(|c| c.to_string())
+                    .and_then(|w| w.chars().next())
+                    .map(|c| c.to_uppercase().to_string())
                     .unwrap_or_default(),
                 method_line: format!(
                     "{} → {}",

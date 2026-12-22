@@ -37,6 +37,8 @@ pub struct WiseQuote {
     pub received: Decimal,
     /// Thời gian chuyển tối đa Wise công bố, tính bằng phút.
     pub max_minutes: Option<i64>,
+    /// Chênh lệch so với tỷ giá thị trường Wise công bố, đơn vị % (0 = đúng tỷ giá thị trường).
+    pub markup_pct: Option<Decimal>,
 }
 
 fn dec(v: &serde_json::Value) -> Option<Decimal> {
@@ -62,6 +64,7 @@ pub fn parse_wise(body: &serde_json::Value, amount: Decimal) -> Option<WiseQuote
         max_minutes: q["deliveryEstimation"]["duration"]["max"]
             .as_str()
             .and_then(iso_duration_minutes),
+        markup_pct: dec(&q["markup"]),
     })
 }
 
@@ -334,11 +337,18 @@ pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
         quotes.len()
     );
 
-    let rate = quotes
+    let reference = quotes
         .iter()
         .find(|q| q.amount == Decimal::from(100_000))
-        .unwrap_or(&quotes[0])
-        .rate;
+        .unwrap_or(&quotes[0]);
+    let rate = reference.rate;
+    // Tỷ giá thị trường theo thời gian thực: Wise công bố markup so với tỷ giá thị trường
+    // (thường 0), nên mid = rate / (1 − markup%). Nguồn open.er-api chỉ cập nhật mỗi ngày.
+    let mid = reference.markup_pct.and_then(|m| {
+        let k = Decimal::ONE - m / Decimal::ONE_HUNDRED;
+        (k > Decimal::ZERO && m >= Decimal::ZERO && m < Decimal::from(5))
+            .then(|| (rate / k).round_dp(6))
+    });
     let max_minutes = quotes
         .iter()
         .filter_map(|q| q.max_minutes)
@@ -365,11 +375,17 @@ pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
             .await?;
         tracing::info!(version, "wise: biểu phí mới");
     }
-    sqlx::query("insert into provider_rates (product_id, captured_at, rate, source) values ($1, now(), $2, 'PUBLIC_API')")
+    let now = Utc::now();
+    sqlx::query("insert into provider_rates (product_id, captured_at, rate, source) values ($1, $2, $3, 'PUBLIC_API')")
         .bind(product_id)
+        .bind(now)
         .bind(rate)
         .execute(pool)
         .await?;
+    if let Some(mid) = mid {
+        crate::db::insert_mid(pool, "JPY-VND", now, mid, "wise.com (tỷ giá thị trường)").await?;
+        crate::db::refresh_daily(pool).await?;
+    }
     st.compare_cache.bump();
     Ok(quotes.len())
 }
@@ -437,6 +453,7 @@ mod tests {
         assert_eq!(q.rate, dec!(161.466));
         assert_eq!(q.received, dec!(15945736.0));
         assert_eq!(q.max_minutes, Some(120));
+        assert_eq!(q.markup_pct, None);
         assert!(parse_wise(&serde_json::json!({"providers": []}), dec!(1)).is_none());
     }
 
