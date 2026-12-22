@@ -1,0 +1,62 @@
+name: Release
+
+# Đẩy tag v* (ví dụ v0.2.0) → test, build binary Linux x86_64, đóng gói kèm static/, assets/, deploy/
+# và đính vào GitHub Release. Chạy tay (workflow_dispatch) thì gói nằm ở mục Artifacts của lần chạy.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    # Build trên đúng Ubuntu 24.04 như máy chủ để khớp phiên bản glibc
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wischeck
+          POSTGRES_PASSWORD: wischeck
+          POSTGRES_DB: wischeck
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wischeck"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://wischeck:wischeck@localhost:5432/wischeck
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Build
+        run: cargo build --release -p app --locked && strip target/release/wischeck
+      - name: Đóng gói
+        id: pkg
+        run: |
+          ver="${GITHUB_REF_NAME}"
+          [ "${GITHUB_REF_TYPE}" = "tag" ] || ver="dev-${GITHUB_SHA::7}"
+          name="wischeck-${ver}-x86_64-linux"
+          mkdir -p "dist/$name"
+          cp target/release/wischeck "dist/$name/"
+          cp -r static assets deploy "dist/$name/"
+          tar czf "dist/$name.tar.gz" -C dist "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: dist/${{ steps.pkg.outputs.name }}.tar.gz*
+      - name: GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ steps.pkg.outputs.name }}.tar.gz*
+          generate_release_notes: true

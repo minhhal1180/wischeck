@@ -94,13 +94,16 @@ Gói cài đặt là một file `wischeck-<phiên bản>-<kiến trúc>.tar.gz` 
 - [ ] Chọn tên miền. Chuyển DNS về Cloudflare.
 - [ ] GVHD trả lời câu hỏi số 3 trong Kế hoạch đồ án: bản công khai được dùng tên thật của nhà cung cấp hay phải ẩn danh.
 
-### Giai đoạn 1. Chuẩn bị trong repo (1–2 ngày, làm trên máy lab trước)
-- [ ] `deploy/wischeck.service`: chạy bằng user `wischeck`, `Restart=on-failure`, `EnvironmentFile=/etc/wischeck/wischeck.env`, cùng các tùy chọn khóa quyền của systemd (`NoNewPrivileges`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/wischeck`).
-- [ ] `deploy/cloudflared.yml`: mẫu ingress `wischeck.<ten-mien>` → `http://127.0.0.1:8080`, kèm luật cuối `http_status:404`.
-- [ ] `deploy/backup.sh` (pg_dump định dạng custom, giữ 7 bản) và `deploy/restore.md` (các bước khôi phục).
-- [ ] `deploy/install.sh`: tạo user và thư mục, chép file, `systemctl daemon-reload`, khởi động lại dịch vụ, kiểm tra `/healthz`.
-- [ ] `Dockerfile` (multi-stage, image chạy nhỏ) và `docker-compose.yml` (app + Postgres): bản demo dự phòng chạy được trên laptop khi mất mạng (rủi ro R3).
-- [ ] Workflow `release.yml` trên GitHub Actions: khi đẩy tag `v*` thì chạy test, build release cho `x86_64` và `aarch64`, đóng gói tar.gz, đính kèm vào GitHub Release.
+### Giai đoạn 1. Chuẩn bị trong repo (xong 22/12/2026; sổ tay thao tác: [deploy/README.md](../deploy/README.md))
+- [x] `deploy/wischeck.service`: chạy bằng user `wischeck`, `Restart=on-failure`, `EnvironmentFile=/etc/wischeck/wischeck.env`, các tùy chọn khóa quyền của systemd (`ProtectSystem=strict`, chỉ ghi vào `StateDirectory=/var/lib/wischeck`).
+- [x] Cloudflare Tunnel quản lý từ dashboard: cài bằng token (`cloudflared service install`), không cần file cấu hình ingress trên máy.
+- [x] `deploy/backup.sh` (pg_dump định dạng custom, giữ 7 bản, rclone ra ngoài máy). Cách khôi phục ở mục 6 của sổ tay.
+- [x] `deploy/install.sh`: tạo user và thư mục, chép file, cài cron sao lưu, đổi symlink `current`, khởi động lại, kiểm tra `/healthz`, tự quay lại bản trước nếu lỗi.
+- [x] `deploy/setup-server.sh`: chuẩn bị máy mới (thay cho Giai đoạn 2 làm tay).
+- [x] `deploy/wischeck-admin`: chạy `seed`, `make-admin`… với cấu hình production.
+- [x] `Dockerfile` (multi-stage) và `docker-compose.yml` (app + Postgres 16): bản demo dự phòng trên laptop (rủi ro R3).
+- [x] Workflow `release.yml`: đẩy tag `v*` thì chạy test, build release `x86_64` trên Ubuntu 24.04, đóng gói, đính vào GitHub Release.
+- [ ] Đưa repo lên GitHub (repo private) để workflow chạy được.
 
 ### Giai đoạn 2. Dựng máy (nửa ngày)
 - [ ] Cập nhật hệ điều hành, tạo user quản trị dùng khóa SSH, tắt đăng nhập SSH bằng mật khẩu, bật `ufw` (chỉ mở 22), bật `unattended-upgrades`, thêm 1 GB swap.

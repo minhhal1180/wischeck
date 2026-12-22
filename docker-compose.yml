@@ -1,0 +1,38 @@
+# Demo dự phòng trên laptop: docker compose up --build → http://localhost:8080
+# Lần đầu tự tạo dữ liệu mẫu (cần mạng để kéo tỷ giá thật; mất mạng vẫn chạy được, chỉ thiếu tỷ giá).
+# Dùng dữ liệu thật từ bản sao lưu production: xem deploy/README.md, mục "Khôi phục".
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: wischeck
+      POSTGRES_PASSWORD: wischeck
+      POSTGRES_DB: wischeck
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wischeck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://wischeck:wischeck@db:5432/wischeck
+      PUBLIC_BASE_URL: http://localhost:8080
+      COOKIE_SECURE: "false"
+      DEMO_MODE: "true"
+      FX_POLL: ${FX_POLL:-true}
+    command: ["sh", "-c", "/app/wischeck seed && exec /app/wischeck serve"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - cards:/app/data/cards
+
+volumes:
+  pgdata:
+  cards:

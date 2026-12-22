@@ -1,0 +1,12 @@
+#!/bin/sh
+# Chạy lệnh quản trị của wischeck với cấu hình production, dưới user wischeck.
+# Ví dụ: wischeck-admin seed | wischeck-admin make-admin ban@example.com | wischeck-admin poll-fx
+set -eu
+if [ "$(id -un)" != "wischeck" ]; then
+  exec sudo -u wischeck "$0" "$@"
+fi
+set -a
+. /etc/wischeck/wischeck.env
+set +a
+cd /opt/wischeck/current
+exec ./wischeck "$@"

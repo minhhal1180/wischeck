@@ -1,0 +1,42 @@
+# /etc/systemd/system/wischeck.service (deploy/install.sh tự chép vào)
+[Unit]
+Description=Wischeck - so sánh chi phí chuyển tiền kiều hối
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=wischeck
+Group=wischeck
+WorkingDirectory=/opt/wischeck/current
+EnvironmentFile=/etc/wischeck/wischeck.env
+ExecStart=/opt/wischeck/current/wischeck serve
+Restart=on-failure
+RestartSec=5
+# /var/lib/wischeck (cache ảnh phiếu) do systemd tạo, thuộc user wischeck
+StateDirectory=wischeck
+StateDirectoryMode=0750
+
+# Khóa quyền: chỉ ghi được vào StateDirectory
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target
