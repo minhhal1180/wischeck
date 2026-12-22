@@ -263,7 +263,7 @@ Hệ số mặc định nằm trong bảng `overtime_rules(country, kind, multip
 | FR-CAL-004 | Hệ thống xếp hạng theo BR-01; sản phẩm `eligible=false` xếp cuối, kèm lý do | M |
 | FR-CAL-005 | Mỗi kết quả gồm: V, P, C, R, M, fee_cost_vnd, fx_markup_vnd, markup_pct, total_cost_pct, delta_vs_best, ETA, nhãn độ tươi, ưu đãi áp dụng, nguồn dữ liệu, thời điểm cập nhật | M |
 | FR-CAL-006 | Hệ thống sinh câu tóm tắt phí ẩn (template i18n) cho mỗi kết quả | M |
-| FR-CAL-007 | Kết quả được cache trong bộ nhớ (`moka`) 60 giây theo khóa `(corridor, mode, amount, filters_hash, apply_promos, data_version)`; `data_version` tăng khi có tỷ giá/phí mới | M |
+| FR-CAL-007 | Kết quả được cache trong bộ nhớ 60 giây theo khóa `(corridor, mode, amount, filters, apply_promos, data_version)`; `data_version` tăng khi có tỷ giá/phí mới hoặc mọi thao tác ghi trong `/admin`. Mỗi lượt so sánh vẫn có `comparison_id` riêng và được ghi lại | M |
 | FR-CAL-008 | Mỗi lượt so sánh được lưu ẩn danh (`comparisons`), sinh `comparison_id` (ULID) để gắn với click-out và chia sẻ | M |
 | FR-CAL-009 | Hệ thống cung cấp endpoint click-out `GET /v1/out/{product_id}?cid=` ghi nhận rồi trả 302 tới website nhà cung cấp (`website_url`) | M |
 | FR-CAL-010 | Người dùng báo sai giá (`price_reports`); ≥ 3 báo cáo/1 giờ/sản phẩm thì tự gắn cờ `under_review` (BR-21) | S |
@@ -618,7 +618,7 @@ Mục tiêu đặt theo quy mô đồ án (1 máy chủ nhỏ, vài chục ngư�
 | NFR-10 | Quyền riêng tư | So sánh không cần đăng nhập, không cookie theo dõi bên thứ ba; chỉ lưu email/Telegram chat id | Review |
 | NFR-11 | Bảo trì | Độ phủ test ≥ 80% cho `quote-engine`, `eta`, `insights`; `clippy -D warnings` sạch | `cargo llvm-cov`, CI |
 | NFR-12 | Khả dụng | Điểm SUS ≥ 70 với 5–10 người dùng thử; cỡ chữ ≥ 16px, vùng chạm ≥ 44px | Khảo sát |
-| NFR-13 | Rate limit | 60 request/phút/IP cho so sánh và công cụ; 600 request/phút/IP cho GET | `tower_governor` (in-memory) |
+| NFR-13 | Rate limit | 60 request/phút/IP cho so sánh, công cụ và request ghi; 600 request/phút/IP cho GET; trả 429 kèm `Retry-After` | Middleware trong bộ nhớ, cửa sổ cố định 1 phút; IP lấy từ `CF-Connecting-IP` khi `TRUST_PROXY=true` |
 | NFR-14 | Triển khai | Một lệnh `docker compose up` dựng toàn bộ hệ thống kèm dữ liệu mẫu (`seed/`) | Kiểm tra trên máy sạch |
 
 ---

@@ -2,6 +2,7 @@
 
 use qrcode::{Color, QrCode};
 use resvg::{tiny_skia, usvg};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 /// Dữ liệu đã định dạng sẵn để in lên phiếu.
@@ -131,9 +132,92 @@ pub fn render_png(d: &CardData, font_dir: &str) -> anyhow::Result<Vec<u8>> {
     Ok(pixmap.encode_png()?)
 }
 
+// ---------------------------------------------------------------------------
+// Cache ảnh trên đĩa (FR-CARD-003)
+// ---------------------------------------------------------------------------
+
+const CACHE_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(30 * 86_400);
+
+/// Đường dẫn file cache cho một phiếu: băm `(id, kênh, nhãn)` để tên file an toàn.
+pub fn cache_path(dir: &str, id: uuid::Uuid, product: &str, label: &str) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(id.as_bytes());
+    h.update([0]);
+    h.update(product.as_bytes());
+    h.update([0]);
+    h.update(label.as_bytes());
+    let hex: String = h
+        .finalize()
+        .iter()
+        .take(16)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Path::new(dir).join(format!("{id}-{hex}.png"))
+}
+
+fn fresh_enough(meta: &std::fs::Metadata) -> bool {
+    meta.modified()
+        .ok()
+        .and_then(|m| m.elapsed().ok())
+        .is_some_and(|age| age < CACHE_MAX_AGE)
+}
+
+/// Ảnh đã cache (nếu còn hạn 30 ngày).
+pub fn read_cached(path: &Path) -> Option<Vec<u8>> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !fresh_enough(&meta) {
+        return None;
+    }
+    std::fs::read(path).ok()
+}
+
+/// Ghi ảnh vào cache; lỗi ghi chỉ được ghi log (không làm hỏng response).
+pub fn write_cached(path: &Path, png: &[u8]) {
+    let res = (|| {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        // Ghi ra file tạm rồi đổi tên để request song song không đọc phải file dở dang.
+        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        std::fs::write(&tmp, png)?;
+        std::fs::rename(&tmp, path)
+    })();
+    if let Err(e) = res {
+        tracing::warn!(error = %e, path = %path.display(), "không ghi được cache phiếu");
+    }
+}
+
+/// Xóa các file cache quá 30 ngày; trả về số file đã xóa.
+pub fn prune_cache(dir: &str) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|e| e.metadata().is_ok_and(|m| m.is_file() && !fresh_enough(&m)))
+        .filter(|e| std::fs::remove_file(e.path()).is_ok())
+        .count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cache_roundtrip_and_distinct_keys() {
+        let dir = std::env::temp_dir().join(format!("wc-card-{}", std::process::id()));
+        let d = dir.to_string_lossy().into_owned();
+        let id = uuid::Uuid::new_v4();
+        let a = cache_path(&d, id, "p1", "Mẹ");
+        assert_ne!(a, cache_path(&d, id, "p1", "Bố"));
+        assert_ne!(a, cache_path(&d, id, "p2", "Mẹ"));
+        assert!(read_cached(&a).is_none());
+        write_cached(&a, b"png");
+        assert_eq!(read_cached(&a).as_deref(), Some(&b"png"[..]));
+        assert_eq!(prune_cache(&d), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn svg_escapes_user_text() {

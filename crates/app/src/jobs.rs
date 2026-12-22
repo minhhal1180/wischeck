@@ -57,6 +57,19 @@ pub fn spawn(st: AppState) {
             }
         });
     }
+    // FR-CARD-003: xóa ảnh phiếu đã cache quá 30 ngày, mỗi ngày một lần.
+    let dir = st.config.card_cache_dir.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(86_400));
+        loop {
+            tick.tick().await;
+            let d = dir.clone();
+            match tokio::task::spawn_blocking(move || crate::card::prune_cache(&d)).await {
+                Ok(n) if n > 0 => tracing::info!(removed = n, "card.cache dọn dẹp"),
+                _ => {}
+            }
+        }
+    });
     if st.config.demo_mode {
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(600));
@@ -139,6 +152,9 @@ pub async fn poll_fx(st: &AppState) -> anyhow::Result<usize> {
         }
     }
     db::refresh_daily(&st.pool).await?;
+    if inserted > 0 {
+        st.compare_cache.bump();
+    }
     Ok(inserted)
 }
 
@@ -200,5 +216,6 @@ pub async fn demo_refresh_provider_rates(st: &AppState) -> anyhow::Result<u64> {
     .bind(jitter)
     .execute(&st.pool)
     .await?;
+    st.compare_cache.bump();
     Ok(r.rows_affected())
 }

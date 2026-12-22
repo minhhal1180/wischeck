@@ -596,15 +596,33 @@ async fn card_png(
     Path(id): Path<Uuid>,
     Query(q): Query<CardQuery>,
 ) -> Response {
-    let res = async {
-        let d = card_data(&st, id, &q.product, &q.label).await?;
-        let dir = st.config.font_dir.clone();
-        tokio::task::spawn_blocking(move || card::render_png(&d, &dir))
+    // FR-CARD-003: phiếu là ảnh chụp tại lần vẽ đầu, cache trên đĩa 30 ngày.
+    let cache_path = card::cache_path(&st.config.card_cache_dir, id, &q.product, &q.label);
+    let cached = {
+        let p = cache_path.clone();
+        tokio::task::spawn_blocking(move || card::read_cached(&p))
             .await
-            .map_err(|e| AppError::Internal(e.into()))?
-            .map_err(AppError::Internal)
-    }
-    .await;
+            .ok()
+            .flatten()
+    };
+    let res = match cached {
+        Some(png) => Ok(png),
+        None => {
+            async {
+                let d = card_data(&st, id, &q.product, &q.label).await?;
+                let dir = st.config.font_dir.clone();
+                tokio::task::spawn_blocking(move || {
+                    let png = card::render_png(&d, &dir)?;
+                    card::write_cached(&cache_path, &png);
+                    Ok::<_, anyhow::Error>(png)
+                })
+                .await
+                .map_err(|e| AppError::Internal(e.into()))?
+                .map_err(AppError::Internal)
+            }
+            .await
+        }
+    };
     match res {
         Ok(png) => (
             [
@@ -719,13 +737,16 @@ async fn report_submit(
             .execute(&st.pool)
             .await?;
         // BR-21: ≥ 3 báo cáo trong 1 giờ → gắn nhãn "Đang kiểm tra lại".
-        sqlx::query(
-            "update products set under_review = true where id = $1
+        let flagged = sqlx::query(
+            "update products set under_review = true where id = $1 and not under_review
              and (select count(*) from price_reports where product_id = $1 and status = 'OPEN' and created_at > now() - interval '1 hour') >= 3",
         )
         .bind(f.product)
         .execute(&st.pool)
         .await?;
+        if flagged.rows_affected() > 0 {
+            st.compare_cache.bump();
+        }
         Ok(())
     }
     .await;

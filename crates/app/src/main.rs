@@ -10,6 +10,7 @@ mod account;
 mod admin;
 mod api;
 mod auth;
+mod cache;
 mod card;
 mod config;
 mod content;
@@ -20,6 +21,7 @@ mod fmt;
 mod jobs;
 mod mailer;
 mod notify;
+mod ratelimit;
 mod seed;
 mod service;
 mod state;
@@ -37,19 +39,21 @@ use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
 pub fn build_router(st: AppState) -> Router {
+    use axum::middleware::{from_fn, from_fn_with_state};
     let static_dir = st.config.static_dir.clone();
     Router::new()
         .merge(web::router())
         .merge(auth::router())
-        .merge(admin::router())
+        .merge(admin::router().layer(from_fn_with_state(st.clone(), cache::bump_on_admin_write)))
         .merge(tools::router())
         .merge(account::router())
         .merge(content::router())
         .nest("/api/v1", api::router())
         .nest_service("/static", ServeDir::new(static_dir))
         .fallback(not_found)
-        .layer(axum::middleware::from_fn(auth::csrf_cookie))
+        .layer(from_fn(auth::csrf_cookie))
         .layer(CompressionLayer::new())
+        .layer(from_fn_with_state(st.clone(), ratelimit::middleware))
         .layer(TraceLayer::new_for_http())
         .with_state(st)
 }
@@ -82,10 +86,16 @@ async fn init() -> anyhow::Result<AppState> {
         .user_agent("wischeck/0.1 (academic project)")
         .timeout(std::time::Duration::from_secs(20))
         .build()?;
+    let limiter = Arc::new(ratelimit::RateLimiter::new(
+        config.rate_limit_heavy,
+        config.rate_limit_get,
+    ));
     Ok(AppState {
         pool,
         config: Arc::new(config),
         http,
+        limiter,
+        compare_cache: Arc::default(),
     })
 }
 
@@ -137,7 +147,9 @@ async fn main() -> anyhow::Result<()> {
                 .await
                 .with_context(|| format!("không mở được cổng {addr}"))?;
             tracing::info!(%addr, demo = st.config.demo_mode, "wischeck đang chạy");
-            axum::serve(listener, build_router(st))
+            let app =
+                build_router(st).into_make_service_with_connect_info::<std::net::SocketAddr>();
+            axum::serve(listener, app)
                 .with_graceful_shutdown(async {
                     let _ = tokio::signal::ctrl_c().await;
                 })
@@ -164,6 +176,8 @@ mod http_tests {
             pool,
             config: Arc::new(config::Config::for_test()),
             http: reqwest::Client::new(),
+            limiter: Arc::new(ratelimit::RateLimiter::new(0, 0)),
+            compare_cache: Arc::default(),
         };
         assert!(seed::run(&st).await.expect("seed"));
         (build_router(st.clone()), st)
@@ -736,5 +750,69 @@ mod http_tests {
             .await
             .unwrap();
         assert!(flag);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn cached_compare_still_gets_own_id_and_record(pool: PgPool) {
+        let (app, st) = app(pool).await;
+        let body = r#"{"corridor":"JP-VN-JPY-VND","amount":"100000"}"#;
+        let a = body_json(post(&app, "/api/v1/quotes/compare", body).await).await;
+        let b = body_json(post(&app, "/api/v1/quotes/compare", body).await).await;
+        let (ida, idb) = (
+            a["comparison_id"].as_str().unwrap_or(""),
+            b["comparison_id"].as_str().unwrap_or(""),
+        );
+        assert!(!ida.is_empty() && ida != idb);
+        assert_eq!(a["results"], {
+            // Kết quả giống hệt nhau, chỉ khác link click-out (mang cid riêng).
+            let mut r = b["results"].clone();
+            for q in r.as_array_mut().expect("results") {
+                let url = q["click_out_url"].as_str().unwrap_or("").replace(idb, ida);
+                q["click_out_url"] = serde_json::Value::String(url);
+            }
+            r
+        });
+        assert!(b["results"][0]["click_out_url"]
+            .as_str()
+            .unwrap_or("")
+            .ends_with(idb));
+        let (n,): (i64,) = sqlx::query_as("select count(*) from comparisons")
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn admin_write_invalidates_compare_cache(pool: PgPool) {
+        let (_, st) = app(pool).await;
+        let v0 = st.compare_cache.version();
+        let app = build_router(st.clone());
+        // GET vào /admin không phải thao tác ghi: cache giữ nguyên.
+        let (status, _) = get(&app, "/admin", false).await;
+        assert!(status.is_redirection());
+        assert_eq!(st.compare_cache.version(), v0);
+        jobs::demo_refresh_provider_rates(&st).await.unwrap();
+        assert_eq!(st.compare_cache.version(), v0 + 1);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn rate_limit_returns_429(pool: PgPool) {
+        let (_, mut st) = app(pool).await;
+        st.limiter = Arc::new(ratelimit::RateLimiter::new(2, 0));
+        let app = build_router(st);
+        let body = r#"{"corridor":"JP-VN-JPY-VND","amount":"100000"}"#;
+        for _ in 0..2 {
+            let res = post(&app, "/api/v1/quotes/compare", body).await;
+            assert_eq!(res.status(), StatusCode::OK);
+        }
+        let res = post(&app, "/api/v1/quotes/compare", body).await;
+        assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(res.headers().contains_key("retry-after"));
+        assert_eq!(body_json(res).await["code"], "RATE_LIMITED");
+        // GET thường (nhóm khác, giới hạn 0 = tắt) và file tĩnh vẫn qua.
+        assert_eq!(get(&app, "/", false).await.0, StatusCode::OK);
+        let (status, _) = get(&app, "/so-sanh?amount=100000", false).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     }
 }

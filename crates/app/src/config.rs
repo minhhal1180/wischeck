@@ -38,6 +38,14 @@ pub struct Config {
     /// Token bot Telegram (BotFather) và tên bot (không có @).
     pub telegram_bot_token: Option<String>,
     pub telegram_bot_username: Option<String>,
+    /// Đọc IP client từ `CF-Connecting-IP`/`X-Forwarded-For` (chỉ bật khi đứng sau proxy tin cậy).
+    pub trust_proxy: bool,
+    /// Giới hạn request/phút/IP cho so sánh, công cụ, thao tác ghi (NFR-13). 0 = tắt.
+    pub rate_limit_heavy: u32,
+    /// Giới hạn request/phút/IP cho các GET còn lại. 0 = tắt.
+    pub rate_limit_get: u32,
+    /// Thư mục cache ảnh phiếu PNG (FR-CARD-003).
+    pub card_cache_dir: String,
 }
 
 fn env_or(key: &str, default: &str) -> String {
@@ -55,6 +63,12 @@ fn env_i64(key: &str, default: i64) -> anyhow::Result<i64> {
     env_or(key, &default.to_string())
         .parse()
         .with_context(|| format!("{key} phải là số nguyên"))
+}
+
+fn env_u32(key: &str, default: u32) -> anyhow::Result<u32> {
+    env_or(key, &default.to_string())
+        .parse()
+        .with_context(|| format!("{key} phải là số nguyên không âm"))
 }
 
 impl Config {
@@ -79,6 +93,13 @@ impl Config {
             smtp: None,
             telegram_bot_token: None,
             telegram_bot_username: None,
+            trust_proxy: false,
+            rate_limit_heavy: 0,
+            rate_limit_get: 0,
+            card_cache_dir: std::env::temp_dir()
+                .join(format!("wischeck-cards-test-{}", std::process::id()))
+                .to_string_lossy()
+                .into_owned(),
         }
     }
 
@@ -115,6 +136,10 @@ impl Config {
             smtp,
             telegram_bot_token: env_opt("TELEGRAM_BOT_TOKEN"),
             telegram_bot_username: env_opt("TELEGRAM_BOT_USERNAME"),
+            trust_proxy: env_or("TRUST_PROXY", "false") == "true",
+            rate_limit_heavy: env_u32("RATE_LIMIT_HEAVY", 60)?,
+            rate_limit_get: env_u32("RATE_LIMIT_GET", 600)?,
+            card_cache_dir: env_or("CARD_CACHE_DIR", "data/cards"),
         })
     }
 }

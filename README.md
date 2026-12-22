@@ -44,6 +44,12 @@ cargo test --workspace          # test thuần + test tích hợp HTTP (cần DA
 Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck backfill 90` (nạp lịch sử).
 
 Lệnh `wischeck make-admin <email> [ADMIN|DATA_OPS]` cấp quyền quản trị (người đó đăng nhập bằng email này).
+Khi chưa cấu hình SMTP, mã OTP đăng nhập được ghi vào log máy chủ.
+
+Bản chạy demo nên build release (`cargo build --release -p app`) và đặt sau HTTPS (ví dụ Cloudflare
+Tunnel) với `COOKIE_SECURE=true`, `TRUST_PROXY=true`, `BIND_ADDR=127.0.0.1:…`. Máy chủ tự áp dụng
+giới hạn tần suất theo IP (NFR-13), cache kết quả so sánh 60 giây (FR-CAL-007) và cache ảnh phiếu
+30 ngày (FR-CARD-003). htmx 2.0.4 (giấy phép 0BSD) được đóng gói sẵn trong `static/js`, không cần CDN.
 
 | Nhóm | Trang |
 |---|---|

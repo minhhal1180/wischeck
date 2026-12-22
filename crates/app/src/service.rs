@@ -120,11 +120,55 @@ fn summary_text(q: &Quote, cur: Currency) -> String {
 }
 
 /// So sánh thực nhận (UC-01, UC-03).
+/// So sánh các kênh (UC-01). Kết quả tính được cache tối đa 60 giây (FR-CAL-007); mỗi lượt gọi
+/// vẫn nhận `comparison_id` riêng và được ghi lại khi `record = true`.
 pub async fn compare(
     st: &AppState,
     req: &CompareRequest,
     now: DateTime<Utc>,
     record: bool,
+) -> AppResult<CompareResponse> {
+    let base = match st.compare_cache.get(req, now) {
+        Some(hit) => hit,
+        None => {
+            let version = st.compare_cache.version();
+            let fresh = std::sync::Arc::new(compute_compare(st, req, now).await?);
+            st.compare_cache.put(version, req, now, fresh.clone());
+            fresh
+        }
+    };
+    let mut resp = (*base).clone();
+    let comparison_id = Uuid::new_v4();
+    resp.comparison_id = comparison_id.to_string();
+    for r in &mut resp.results {
+        r.click_out_url = format!("/out/{}?cid={}", r.product_id, comparison_id);
+    }
+
+    if record {
+        let filters = serde_json::to_value(&req.filters).unwrap_or_default();
+        let mode_s = db::enum_str(&req.mode);
+        if let Err(e) = db::record_comparison(
+            &st.pool,
+            comparison_id,
+            &resp.corridor,
+            &mode_s,
+            resp.amount,
+            &filters,
+            req.apply_promos,
+        )
+        .await
+        {
+            tracing::warn!(error = %e, "không ghi được lượt so sánh");
+        }
+    }
+    Ok(resp)
+}
+
+/// Phần tính toán thuần của so sánh (không ghi CSDL, chưa gán `comparison_id`).
+async fn compute_compare(
+    st: &AppState,
+    req: &CompareRequest,
+    now: DateTime<Utc>,
 ) -> AppResult<CompareResponse> {
     let corridor = db::corridor(&st.pool, &req.corridor)
         .await?
@@ -195,7 +239,6 @@ pub async fn compare(
         .iter()
         .map(|k| (k.0.snapshot.product_id.as_str(), k))
         .collect();
-    let comparison_id = Uuid::new_v4();
     let results = quotes
         .iter()
         .filter_map(|q| {
@@ -238,28 +281,10 @@ pub async fn compare(
                 promo: q.promo.clone(),
                 under_review: p.under_review,
                 cash_payin_info: p.cash_payin_info.clone(),
-                click_out_url: format!("/out/{}?cid={}", q.product_id, comparison_id),
+                click_out_url: String::new(), // gán trong `compare`
             })
         })
         .collect::<Vec<_>>();
-
-    if record {
-        let filters = serde_json::to_value(&req.filters).unwrap_or_default();
-        let mode_s = db::enum_str(&req.mode);
-        if let Err(e) = db::record_comparison(
-            &st.pool,
-            comparison_id,
-            &corridor.code,
-            &mode_s,
-            amount,
-            &filters,
-            req.apply_promos,
-        )
-        .await
-        {
-            tracing::warn!(error = %e, "không ghi được lượt so sánh");
-        }
-    }
 
     let benchmark_receive = mid_value.map(|m| {
         let basis = match mode {
@@ -270,7 +295,7 @@ pub async fn compare(
     });
 
     Ok(CompareResponse {
-        comparison_id: comparison_id.to_string(),
+        comparison_id: String::new(), // gán trong `compare`
         corridor: corridor.code.clone(),
         mode: req.mode,
         amount,
