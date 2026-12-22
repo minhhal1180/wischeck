@@ -16,6 +16,7 @@
 | 4 | [API docs](docs/04-API.md) | Quy ước, xác thực bằng cookie phiên, endpoint theo mức ưu tiên, ví dụ |
 | 5 | [openapi.yaml](docs/openapi.yaml) | Spec OpenAPI 3.1; mỗi operation có `x-phase` |
 | 6 | [Quy chuẩn thiết kế frontend](docs/05-quy-chuan-thiet-ke-frontend.md) | Nền trắng, xanh dương kiểu Facebook, góc vuông cho control: màu (kèm tương phản WCAG), chữ, khoảng cách, bo góc, component, Tailwind, checklist review. Token: [docs/design/tokens.css](docs/design/tokens.css), xem trước: [docs/design/preview.html](docs/design/preview.html) |
+| 7 | [Kế hoạch triển khai](docs/06-ke-hoach-trien-khai.md) | Chọn nơi chạy (VM riêng + Cloudflare Tunnel), kiến trúc, biến môi trường production, các bước, sao lưu, giám sát, lịch theo tuần |
 
 Các mục **[CẦN XÁC NHẬN]** cần kiểm chứng hoặc cần giảng viên hướng dẫn đồng ý.
 

@@ -1,0 +1,146 @@
+# Kế hoạch triển khai (deploy) Wischeck
+
+> Bổ sung cho mục 6.3 "Hạ tầng miễn phí" của [Kế hoạch đồ án](01-ke-hoach-phat-trien.md).
+> Các mục **[CẦN XÁC NHẬN]** là ưu đãi hoặc điều kiện của nhà cung cấp, có thể đã đổi: kiểm tra lại lúc đăng ký.
+
+## 1. Mục tiêu và ràng buộc
+
+| Hạng mục | Yêu cầu |
+|---|---|
+| Địa chỉ | Một URL cố định, có HTTPS, dùng cho báo cáo giữa kỳ (tuần 8) và buổi bảo vệ |
+| Chi phí | 0–300.000đ cho cả đồ án (chủ yếu là tên miền, nếu mua) |
+| Hoạt động liên tục | Job nền chạy 24/7: kéo tỷ giá mỗi giờ, gửi thông báo mỗi 10 giây, nhắc gửi mỗi 15 phút. **Máy chủ không được "ngủ"** |
+| Thành phần | 1 binary `wischeck` + PostgreSQL ≥ 14 + thư mục `static/`, `assets/fonts/`. Template và migration đã nằm sẵn trong binary |
+| Bảo mật | Chỉ mở cổng SSH; web đi qua Cloudflare Tunnel; bí mật nằm trong file môi trường quyền `600`, không commit |
+| Phục hồi | Sao lưu CSDL hằng ngày, đã thử khôi phục ít nhất 1 lần trước bảo vệ |
+
+## 2. Hiện trạng (22/12/2026)
+
+- Web chạy trên máy lab `bcseserver1` (tài khoản dùng chung `research01`), PostgreSQL 14 chạy ở mức người dùng, bản build release.
+- Truy cập công khai qua **Cloudflare quick tunnel** (`*.trycloudflare.com`):
+  - URL đổi mỗi lần khởi động lại.
+  - Cloudflare không cam kết thời gian hoạt động cho quick tunnel.
+  - Chỉ hợp để xem thử.
+- Vào máy lab phải qua cổng SSH của phòng lab, cần mật khẩu, và mật khẩu có thể bị từ chối. Không tự động hóa deploy được.
+- Chưa có: tên miền, SMTP, Google OAuth, bot Telegram, sao lưu, giám sát, `Dockerfile`/`docker compose` dự phòng.
+
+## 3. Lựa chọn nơi chạy
+
+| Phương án | Chi phí | Ưu điểm | Nhược điểm |
+|---|---|---|---|
+| **A. Máy lab + Cloudflare named tunnel** | 0đ (+ tên miền) | Đang chạy sẵn; không cần đăng ký gì thêm | Máy dùng chung, không có quyền root, không cài được systemd hệ thống. Phụ thuộc lịch bảo trì của lab và cổng SSH. Không làm CI/CD được |
+| **B. VM riêng + Cloudflare named tunnel** (đề xuất) | 0đ nếu dùng VM Always Free hoặc credit sinh viên | Có quyền root, systemd, sao lưu, CI/CD. Không mở cổng web nào. Giống môi trường thật, dễ trình bày trong báo cáo | Phải tự quản trị: cập nhật hệ điều hành, sao lưu. Đăng ký VM miễn phí thường cần thẻ thanh toán để xác minh |
+| C. PaaS free tier (Render, Koyeb… + Neon/Supabase) | 0đ | Không phải quản trị máy | Gói miễn phí thường **ngủ khi không có truy cập**: job nền dừng, lần mở đầu chậm vài chục giây. CSDL miễn phí có thể hết hạn hoặc giới hạn dung lượng [CẦN XÁC NHẬN]. Không hợp với kiến trúc có job 24/7 |
+
+**Đề xuất:**
+- **B là môi trường chính (production).**
+- **A là môi trường staging** để thử trước khi lên B, và là phương án dự phòng.
+- Bỏ phương án C.
+
+Nguồn VM cho phương án B, theo thứ tự ưu tiên:
+1. **Oracle Cloud Always Free**: VM ARM Ampere miễn phí lâu dài [CẦN XÁC NHẬN cấu hình và vùng còn trống]. Binary phải build cho `aarch64`.
+2. **Credit từ GitHub Student Developer Pack** (DigitalOcean, Azure for Students) [CẦN XÁC NHẬN mức credit hiện hành]. VM x86_64 nhỏ nhất (1 vCPU, 1–2 GB RAM) là đủ.
+3. VPS giá rẻ trong nước (khoảng 50–100.000đ/tháng), nếu hai nguồn trên không đăng ký được.
+
+Cấu hình tối thiểu: 1 vCPU, 1 GB RAM (thêm 1 GB swap), 10 GB đĩa, Ubuntu 24.04 LTS.
+
+**Tên miền:**
+- Một subdomain cố định trên tên miền nhóm sở hữu (ví dụ `wischeck.<ten-mien>`), quản lý DNS bằng Cloudflare (gói Free).
+- Nguồn tên miền: Student Pack, hoặc chương trình tên miền `.id.vn` miễn phí cho người trẻ của VNNIC [CẦN XÁC NHẬN điều kiện], hoặc mua (khoảng 30–300.000đ/năm).
+
+## 4. Kiến trúc triển khai
+
+```
+Trình duyệt ──HTTPS──▶ Cloudflare (DNS, TLS, chống DDoS cơ bản)
+                              │  tunnel (kết nối ra ngoài, VM không mở cổng web)
+                              ▼
+        VM Ubuntu ── cloudflared (systemd)
+                     └▶ wischeck serve  127.0.0.1:8080  (systemd, user `wischeck`)
+                          ├▶ PostgreSQL 16  127.0.0.1:5432
+                          ├▶ /opt/wischeck/{static,assets}   (tài nguyên)
+                          └▶ /var/lib/wischeck/cards         (cache ảnh phiếu 30 ngày)
+        cron 02:00 ── pg_dump ──▶ /var/backups/wischeck (giữ 7 ngày) ──rclone──▶ kho ngoài máy
+```
+
+Gói cài đặt là một file `wischeck-<phiên bản>-<kiến trúc>.tar.gz` gồm binary, `static/`, `assets/fonts/`, `deploy/` (file mẫu systemd và cấu hình).
+
+**Biến môi trường production** (`/etc/wischeck/wischeck.env`, chủ sở hữu `root:wischeck`, quyền `640`):
+
+| Biến | Giá trị | Ghi chú |
+|---|---|---|
+| `BIND_ADDR` | `127.0.0.1:8080` | Chỉ cloudflared gọi vào |
+| `PUBLIC_BASE_URL` | `https://wischeck.<ten-mien>` | Dùng cho OAuth, QR trên phiếu, link trong tin nhắn |
+| `COOKIE_SECURE` / `TRUST_PROXY` | `true` / `true` | Có HTTPS; IP thật lấy từ `CF-Connecting-IP` để rate limit đúng người |
+| `DEMO_MODE` | `true` đến hết bảo vệ | Dữ liệu nhà cung cấp là dữ liệu mẫu. Tắt khi có dữ liệu nhập tay đã kiểm chứng |
+| `FX_POLL` | `true` | |
+| `STATIC_DIR`, `FONT_DIR`, `CARD_CACHE_DIR` | `/opt/wischeck/static`, `/opt/wischeck/assets/fonts`, `/var/lib/wischeck/cards` | |
+| `SMTP_*` | Free tier của Brevo hoặc Resend [CẦN XÁC NHẬN hạn mức] | Gửi OTP và cảnh báo. Cần xác minh tên miền gửi (SPF/DKIM) |
+| `GOOGLE_CLIENT_ID/SECRET` | Tạo trên Google Cloud Console | Redirect URI: `https://wischeck.<ten-mien>/dang-nhap/google/callback` |
+| `TELEGRAM_BOT_TOKEN/USERNAME`, `TELEGRAM_WEBHOOK_SECRET` | Tạo bot bằng BotFather | Có HTTPS thì dùng webhook `/api/v1/webhooks/telegram` thay cho long polling |
+
+## 5. Các bước thực hiện
+
+### Giai đoạn 0. Chốt quyết định (1 buổi)
+- [ ] Chọn nguồn VM (mục 3) và đăng ký.
+- [ ] Chọn tên miền. Chuyển DNS về Cloudflare.
+- [ ] GVHD trả lời câu hỏi số 3 trong Kế hoạch đồ án: bản công khai được dùng tên thật của nhà cung cấp hay phải ẩn danh.
+
+### Giai đoạn 1. Chuẩn bị trong repo (1–2 ngày, làm trên máy lab trước)
+- [ ] `deploy/wischeck.service`: chạy bằng user `wischeck`, `Restart=on-failure`, `EnvironmentFile=/etc/wischeck/wischeck.env`, cùng các tùy chọn khóa quyền của systemd (`NoNewPrivileges`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/wischeck`).
+- [ ] `deploy/cloudflared.yml`: mẫu ingress `wischeck.<ten-mien>` → `http://127.0.0.1:8080`, kèm luật cuối `http_status:404`.
+- [ ] `deploy/backup.sh` (pg_dump định dạng custom, giữ 7 bản) và `deploy/restore.md` (các bước khôi phục).
+- [ ] `deploy/install.sh`: tạo user và thư mục, chép file, `systemctl daemon-reload`, khởi động lại dịch vụ, kiểm tra `/healthz`.
+- [ ] `Dockerfile` (multi-stage, image chạy nhỏ) và `docker-compose.yml` (app + Postgres): bản demo dự phòng chạy được trên laptop khi mất mạng (rủi ro R3).
+- [ ] Workflow `release.yml` trên GitHub Actions: khi đẩy tag `v*` thì chạy test, build release cho `x86_64` và `aarch64`, đóng gói tar.gz, đính kèm vào GitHub Release.
+
+### Giai đoạn 2. Dựng máy (nửa ngày)
+- [ ] Cập nhật hệ điều hành, tạo user quản trị dùng khóa SSH, tắt đăng nhập SSH bằng mật khẩu, bật `ufw` (chỉ mở 22), bật `unattended-upgrades`, thêm 1 GB swap.
+- [ ] Cài PostgreSQL 16 (chỉ nghe `localhost`), tạo DB `wischeck` và user riêng có mật khẩu.
+- [ ] Cài `cloudflared`, tạo **named tunnel** gắn DNS `wischeck.<ten-mien>`, cài thành dịch vụ systemd.
+
+### Giai đoạn 3. Đưa ứng dụng lên (nửa ngày)
+- [ ] Tải gói từ GitHub Release, chạy `install.sh`, điền `/etc/wischeck/wischeck.env`.
+- [ ] Chạy lần đầu:
+  - `wischeck seed`: tạo dữ liệu mẫu, kéo tỷ giá và 90 ngày lịch sử.
+  - `wischeck make-admin <email>`.
+- [ ] Kiểm tra sau deploy (smoke test): `/healthz`, trang chủ có kết quả so sánh, ảnh phiếu PNG, đăng nhập OTP qua email thật, `/admin`, gửi thử một cảnh báo Telegram.
+- [ ] Đăng ký Google OAuth và webhook Telegram với URL chính thức.
+
+### Giai đoạn 4. Vận hành
+- [ ] **Sao lưu:**
+  - Cron 02:00 chạy `backup.sh`, rồi `rclone` đẩy bản sao ra ngoài máy (Google Drive của nhóm, hoặc Cloudflare R2 bản miễn phí [CẦN XÁC NHẬN]).
+  - Thử khôi phục vào một DB tạm, ghi lại thời gian khôi phục vào báo cáo.
+- [ ] **Giám sát:**
+  - Một dịch vụ uptime miễn phí gọi `/healthz` mỗi 5 phút và báo qua email hoặc Telegram.
+  - Xem log bằng `journalctl -u wischeck`, giới hạn dung lượng journald.
+- [ ] **Cập nhật phiên bản:** đẩy tag, workflow build gói, rồi trên VM chạy `install.sh <phiên bản>`.
+- [ ] **Quay lui:**
+  - Giữ thư mục của phiên bản trước; đổi lại symlink `/opt/wischeck/current` và khởi động lại dịch vụ.
+  - Migration CSDL chỉ được thêm, không sửa hay xóa, để quay lui không cần khôi phục dữ liệu.
+
+### Giai đoạn 5. Trước buổi bảo vệ (tuần 15–16)
+- [ ] Đóng băng tính năng. Gắn tag `v1.0.0` và deploy bản này.
+- [ ] Sao lưu thủ công và tải bản sao về laptop.
+- [ ] Chạy `docker compose up` trên laptop với dữ liệu demo để có bản dự phòng.
+- [ ] Quay sẵn video demo. Chạy thử kịch bản demo (nút trong `/admin`) trên bản production.
+- [ ] Đo hiệu năng, ghi số liệu vào chương "Đánh giá": thời gian phản hồi của trang so sánh, mức dùng RAM và CPU.
+
+## 6. Lịch gắn với kế hoạch 16 tuần
+
+| Tuần | Việc |
+|---|---|
+| 7 | Giai đoạn 0–1: chốt VM và tên miền, viết file `deploy/`, workflow release; thử toàn bộ trên máy lab |
+| 8 | Giai đoạn 2–3: dựng VM, đưa P1 lên URL chính thức → **báo cáo giữa kỳ** |
+| 9–14 | Mỗi đợt tính năng P2/P3 xong: gắn tag rồi deploy. Bật SMTP, OAuth, Telegram khi làm đến tính năng tương ứng |
+| 15–16 | Giai đoạn 5 |
+
+## 7. Rủi ro riêng của việc triển khai
+
+| Rủi ro | Cách xử lý |
+|---|---|
+| Không đăng ký được VM miễn phí (cần thẻ, vùng hết máy) | Dùng credit Student Pack; nếu không được nữa thì thuê VPS trong nước khoảng 50–100.000đ/tháng; trong lúc chờ, tạm dùng phương án A với named tunnel |
+| VM 1 GB RAM không đủ để biên dịch Rust | Không build trên VM: build trên GitHub Actions và chỉ chép binary lên |
+| Mất dữ liệu | Sao lưu hằng ngày ra ngoài máy, đã thử khôi phục |
+| Lộ bí mật (token bot, mật khẩu SMTP) | File môi trường quyền `640`; không commit; đổi ngay nếu lộ |
+| Bị dội request | Rate limit theo IP của ứng dụng (NFR-13) cộng lớp chống DDoS cơ bản của Cloudflare |
+| Nguồn tỷ giá miễn phí ngừng hoạt động | Đã có nguồn dự phòng (currency-api). Nhãn "dữ liệu cũ" và cơ chế ẩn phí ẩn khi tỷ giá tham chiếu quá 36 giờ (BR-05) |
