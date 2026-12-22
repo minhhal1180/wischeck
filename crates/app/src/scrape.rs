@@ -1,0 +1,655 @@
+//! Thu thập tỷ giá và biểu phí dạng chữ trong HTML từ trang công khai của nhà cung cấp (FR-ING-006).
+//!
+//! Chỉ dùng các hãng đã kiểm tra điều khoản sử dụng và `robots.txt` (22/12/2026):
+//! - **DCOM** (株式会社ディコミュニケーションズ, 北陸財務局長 第00001号): `robots.txt` cho phép tất cả,
+//!   không có điều khoản cấm thu thập/sao chép; tỷ giá và phí là chữ trong HTML.
+//! - **Brastel Remit** (ブラステル株式会社, 関東財務局長 第00016号): không có `robots.txt`, điều khoản
+//!   không cấm; tỷ giá và phí là chữ trong HTML.
+//!
+//! Quy tắc lịch sự: tự giới thiệu bằng User-Agent `WischeckBot`, kiểm tra `robots.txt` mỗi lượt,
+//! tối thiểu 10 giây giữa hai request tới cùng một tên miền, chạy tối đa 1 lần/giờ, tránh giờ bảo
+//! trì đã công bố. Chỉ lưu con số (tỷ giá, thời điểm cập nhật, bậc phí), không sao chép nội dung.
+//! Tỷ giá lệch quá 5% so với tỷ giá thị trường được đưa vào trạng thái chờ duyệt.
+
+use crate::ingest::{publish, upsert_product, ProviderSpec};
+use crate::state::AppState;
+use anyhow::Context;
+use chrono::{DateTime, Datelike, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc, Weekday};
+use chrono_tz::Asia::Tokyo;
+use domain::FeeTier;
+use rust_decimal::Decimal;
+use std::str::FromStr;
+use std::time::Duration;
+
+pub const USER_AGENT: &str = "WischeckBot/0.3 (+https://wischeck.tech/phuong-phap)";
+const MIN_GAP: Duration = Duration::from_secs(10);
+/// Lệch tối đa so với tỷ giá thị trường trước khi phải duyệt tay.
+const MAX_DEVIATION_PCT: i64 = 5;
+
+// ---------------------------------------------------------------------------
+// Phần thuần (có test)
+// ---------------------------------------------------------------------------
+
+/// Một nhóm trong `robots.txt`: danh sách User-agent và các quy tắc `(allow?, mẫu đường dẫn)`.
+type RobotsGroup = (Vec<String>, Vec<(bool, String)>);
+
+/// `robots.txt`: path có được phép cho `agent` không (nhóm khớp tên trước, nếu không thì `*`;
+/// quy tắc dài nhất thắng; `Allow` thắng khi dài bằng nhau).
+pub fn robots_allowed(robots: &str, agent: &str, path: &str) -> bool {
+    let agent = agent.to_ascii_lowercase();
+    let mut groups: Vec<RobotsGroup> = Vec::new();
+    let mut last_was_agent = false;
+    for raw in robots.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        let (k, v) = (k.trim().to_ascii_lowercase(), v.trim().to_string());
+        match k.as_str() {
+            "user-agent" => {
+                if !last_was_agent || groups.is_empty() {
+                    groups.push((Vec::new(), Vec::new()));
+                }
+                if let Some(g) = groups.last_mut() {
+                    g.0.push(v.to_ascii_lowercase());
+                }
+                last_was_agent = true;
+            }
+            "allow" | "disallow" => {
+                last_was_agent = false;
+                if let Some(g) = groups.last_mut() {
+                    if !v.is_empty() {
+                        g.1.push((k == "allow", v));
+                    }
+                }
+            }
+            _ => last_was_agent = false,
+        }
+    }
+    let pick = |want: &dyn Fn(&str) -> bool| {
+        groups
+            .iter()
+            .filter(|(agents, _)| agents.iter().any(|a| want(a)))
+            .flat_map(|(_, rules)| rules.iter().cloned())
+            .collect::<Vec<_>>()
+    };
+    let mut rules = pick(&|a: &str| a != "*" && agent.contains(a));
+    if rules.is_empty() {
+        rules = pick(&|a: &str| a == "*");
+    }
+    let matches = |pat: &str| {
+        let pat = pat.trim_end_matches('$');
+        match pat.split_once('*') {
+            None => path.starts_with(pat),
+            Some((pre, post)) => path.starts_with(pre) && path[pre.len()..].contains(post),
+        }
+    };
+    rules
+        .iter()
+        .filter(|(_, p)| matches(p))
+        .max_by_key(|(allow, p)| (p.len(), *allow))
+        .is_none_or(|(allow, _)| *allow)
+}
+
+/// Các đoạn chữ giữa các thẻ HTML (đã gộp khoảng trắng, bỏ đoạn rỗng).
+pub fn text_tokens(html: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut buf = String::new();
+    let mut in_tag = false;
+    let flush = |buf: &mut String, out: &mut Vec<String>| {
+        let t = buf
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !t.is_empty() {
+            out.push(t);
+        }
+        buf.clear();
+    };
+    for c in html.chars() {
+        match c {
+            '<' => {
+                flush(&mut buf, &mut out);
+                in_tag = true;
+            }
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => buf.push(c),
+            _ => {}
+        }
+    }
+    flush(&mut buf, &mut out);
+    out
+}
+
+/// Các số trong một chuỗi (bỏ dấu phẩy ngăn cách nghìn): `"¥1,000 to ¥30,000"` → `[1000, 30000]`.
+pub fn numbers(s: &str) -> Vec<Decimal> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for c in s.chars().chain(std::iter::once(' ')) {
+        if c.is_ascii_digit() || (c == '.' && !cur.is_empty()) || (c == ',' && !cur.is_empty()) {
+            cur.push(c);
+        } else if !cur.is_empty() {
+            let clean = cur.trim_end_matches(['.', ',']).replace(',', "");
+            if let Ok(d) = Decimal::from_str(&clean) {
+                out.push(d);
+            }
+            cur.clear();
+        }
+    }
+    out
+}
+
+/// Một bậc phí đọc từ bảng: số tiền chuyển trong `[min, max]` (gồm hai đầu), phí cố định.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FeeBand {
+    pub min: Decimal,
+    pub max: Decimal,
+    pub fee: Decimal,
+}
+
+/// Đọc các cặp "khoảng số tiền" → "¥ phí" liên tiếp trong danh sách đoạn chữ.
+pub fn fee_bands(tokens: &[String]) -> Vec<FeeBand> {
+    let mut out = Vec::new();
+    let mut pending: Option<(Decimal, Decimal)> = None;
+    // Ký hiệu "¥" có thể nằm trong thẻ riêng, tách khỏi con số (`<span>¥</span>390`).
+    let mut yen = false;
+    for t in tokens {
+        let t = t.trim();
+        let n = numbers(t);
+        let is_range = n.len() == 2 && (t.contains(" - ") || t.contains(" to ")) && n[0] < n[1];
+        if is_range {
+            pending = Some((n[0], n[1]));
+            yen = false;
+            continue;
+        }
+        let Some((min, max)) = pending else {
+            continue;
+        };
+        let fee = match (t.starts_with('¥'), n.len()) {
+            (true, 1) => Some(n[0]),
+            (true, 0) => {
+                yen = true;
+                None
+            }
+            (false, 1) if yen && t.chars().all(|c| c.is_ascii_digit() || c == ',') => Some(n[0]),
+            _ => None,
+        };
+        if let Some(fee) = fee {
+            out.push(FeeBand { min, max, fee });
+            pending = None;
+            yen = false;
+        }
+    }
+    out
+}
+
+/// Bậc phí → biểu phí cố định theo khoảng, kèm hạn mức `(min, max)`.
+pub fn bands_to_tiers(bands: &[FeeBand]) -> Option<(Vec<FeeTier>, Decimal, Decimal)> {
+    let mut b = bands.to_vec();
+    b.sort_by_key(|x| x.min);
+    let (first, last) = (b.first()?.min, b.last()?.max);
+    let tiers = b
+        .iter()
+        .enumerate()
+        .map(|(i, x)| FeeTier {
+            min_amount: x.min,
+            max_amount: (i + 1 < b.len()).then(|| x.max + Decimal::ONE),
+            fixed: x.fee,
+            pct: Decimal::ZERO,
+            min_fee: None,
+            max_fee: None,
+        })
+        .collect();
+    Some((tiers, first, last))
+}
+
+fn jst(s: &str, fmt: &str) -> Option<DateTime<Utc>> {
+    let n = NaiveDateTime::parse_from_str(s.trim(), fmt).ok()?;
+    Tokyo
+        .from_local_datetime(&n)
+        .single()
+        .map(|t| t.with_timezone(&Utc))
+}
+
+/// Tỷ giá đọc được từ trang: số VND cho 1 JPY và thời điểm hãng ghi là cập nhật.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageRate {
+    pub rate: Decimal,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+/// DCOM `/vi/fx-rate`: ô `VND 161.0000` sau dòng "Viet Nam Dong (VND)"; "Cập nhật lúc: 2026-12-22 12:02" (JST).
+pub fn parse_dcom_rate(html: &str) -> Option<PageRate> {
+    let after = &html[html.find("Viet Nam Dong (VND)")?..];
+    let rate = text_tokens(&after[..after.len().min(3000)])
+        .iter()
+        .find(|t| t.starts_with("VND "))
+        .and_then(|t| numbers(t).first().copied())?;
+    let updated_at = html
+        .split_once("Cập nhật lúc:")
+        .and_then(|(_, r)| r.split('<').next())
+        .and_then(|s| jst(s, "%Y-%m-%d %H:%M"));
+    Some(PageRate { rate, updated_at })
+}
+
+/// DCOM `/vi/fee-rate`: bảng dưới tiêu đề "CHUYỂN ĐẾN VIỆT NAM…".
+pub fn parse_dcom_fees(html: &str) -> Vec<FeeBand> {
+    let Some(i) = html.find("CHUYỂN ĐẾN VIỆT NAM") else {
+        return vec![];
+    };
+    let rest = &html[i..];
+    let end = rest.find("</table>").unwrap_or(rest.len());
+    fee_bands(&text_tokens(&rest[..end]))
+}
+
+/// Brastel `/eng/rates`: dòng `data-marker="all-V1"` (Vietnam, gửi vào tài khoản ngân hàng),
+/// ô `col-xchg-rate` "160.80 VND"; "Last update : 2026/12/22 23:19" (JST).
+pub fn parse_brastel_rate(html: &str) -> Option<PageRate> {
+    let row = &html[html.find("data-marker=\"all-V1\"")?..];
+    let row = &row[..row.find("</tr>")?];
+    let cell = &row[row.find("col-xchg-rate")?..];
+    let rate = text_tokens(cell)
+        .iter()
+        .find(|t| t.ends_with("VND"))
+        .and_then(|t| numbers(t).first().copied())?;
+    let updated_at = html.split_once("last-update\">").and_then(|(_, r)| {
+        let span = r.split("</span>").next()?;
+        let text = text_tokens(span).join(" ");
+        jst(text.split_once(':')?.1, "%Y/%m/%d %H:%M")
+    });
+    Some(PageRate { rate, updated_at })
+}
+
+/// Brastel `/eng/fees`: khối `country-V1` ("From ¥1,000 to ¥30,000" → "¥ 390").
+pub fn parse_brastel_fees(html: &str) -> Vec<FeeBand> {
+    let Some(i) = html.find("transfer-fees-container country-V1") else {
+        return vec![];
+    };
+    let rest = &html[i..];
+    let end = rest.find("</table>").unwrap_or(rest.len().min(6000));
+    fee_bands(&text_tokens(&rest[..end]))
+}
+
+/// Giờ bảo trì Brastel đã công bố: 04:20–05:00 hằng ngày, thứ Ba 21:00 → 06:00 thứ Tư (JST).
+pub fn brastel_maintenance(now: DateTime<Utc>) -> bool {
+    let t = now.with_timezone(&Tokyo);
+    let hm = t.hour() * 60 + t.minute();
+    (260..300).contains(&hm)
+        || (t.weekday() == Weekday::Tue && hm >= 21 * 60)
+        || (t.weekday() == Weekday::Wed && hm < 6 * 60)
+}
+
+/// Tỷ giá lệch quá `MAX_DEVIATION_PCT`% so với tỷ giá thị trường thì phải duyệt tay.
+pub fn needs_review(rate: Decimal, mid: Option<Decimal>) -> bool {
+    match mid {
+        Some(m) if m > Decimal::ZERO => {
+            ((rate - m).abs() / m) * Decimal::ONE_HUNDRED > Decimal::from(MAX_DEVIATION_PCT)
+        }
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Mạng + ghi CSDL
+// ---------------------------------------------------------------------------
+
+struct Fetcher<'a> {
+    http: &'a reqwest::Client,
+    last: Option<std::time::Instant>,
+}
+
+impl Fetcher<'_> {
+    async fn get(&mut self, url: &str) -> anyhow::Result<reqwest::Response> {
+        if let Some(t) = self.last {
+            let wait = MIN_GAP.saturating_sub(t.elapsed());
+            tokio::time::sleep(wait).await;
+        }
+        self.last = Some(std::time::Instant::now());
+        Ok(self
+            .http
+            .get(url)
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .send()
+            .await?)
+    }
+
+    /// Đọc `robots.txt`; không có file thật (404, hoặc trả HTML) thì coi như cho phép.
+    async fn robots(&mut self, base: &str) -> anyhow::Result<Option<String>> {
+        let r = self.get(&format!("{base}/robots.txt")).await?;
+        let is_text = r
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("text/plain"));
+        if r.status().is_success() && is_text {
+            Ok(Some(r.text().await?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    async fn page(
+        &mut self,
+        base: &str,
+        path: &str,
+        robots: &Option<String>,
+    ) -> anyhow::Result<String> {
+        if let Some(rb) = robots {
+            anyhow::ensure!(
+                robots_allowed(rb, USER_AGENT, path),
+                "robots.txt không cho phép {path}"
+            );
+        }
+        Ok(self
+            .get(&format!("{base}{path}"))
+            .await?
+            .error_for_status()?
+            .text()
+            .await?)
+    }
+}
+
+fn schedule(
+    cutoff: Option<NaiveTime>,
+    weekend: bool,
+    p50: i64,
+    p90: i64,
+    payout_open: (u32, u32),
+    payout_close: (u32, u32),
+) -> serde_json::Value {
+    let t = |h, m| NaiveTime::from_hms_opt(h, m, 0).expect("time");
+    serde_json::to_value(eta::ProductSchedule {
+        source_tz: Tokyo,
+        cutoff_local: cutoff,
+        processing_start_local: t(9, 0),
+        operates_weekend_source: weekend,
+        operates_weekend_payout: weekend,
+        payout_open_vn: t(payout_open.0, payout_open.1),
+        payout_close_vn: t(payout_close.0, payout_close.1),
+        processing_minutes_p50: p50,
+        processing_minutes_p90: p90,
+    })
+    .expect("schedule json")
+}
+
+const DCOM: ProviderSpec = ProviderSpec {
+    slug: "dcom",
+    name: "DCOM",
+    legal_name: "D. Communications, Inc. (株式会社ディコミュニケーションズ)",
+    website: "https://sendmoney.co.jp/vi",
+    regulator: "Hokuriku Local Finance Bureau (北陸財務局)",
+    license_no: "北陸財務局長 第00001号",
+    license_source: "https://sendmoney.co.jp/jp/about-us",
+    pay_in: "BANK_TRANSFER",
+    payout: "VN_BANK_ACCOUNT",
+    // 海外送金取引規約: 送金資金 = số tiền chuyển + phí.
+    fee_mode: "ON_TOP",
+    product_url: "https://sendmoney.co.jp/vi/fx-rate",
+};
+
+const BRASTEL: ProviderSpec = ProviderSpec {
+    slug: "brastel",
+    name: "Brastel Remit",
+    legal_name: "Brastel Co., Ltd. (ブラステル株式会社)",
+    website: "https://www.brastelremit.jp/eng/home",
+    regulator: "Kanto Local Finance Bureau (関東財務局)",
+    license_no: "関東財務局長 第00016号",
+    license_source: "https://www.brastelremit.jp/eng/home",
+    pay_in: "BANK_TRANSFER",
+    payout: "VN_BANK_ACCOUNT",
+    // Điều 21.9 / 28.2: tiền nộp = số tiền chuyển + phí chuyển.
+    fee_mode: "ON_TOP",
+    product_url: "https://www.brastelremit.jp/eng/rates",
+};
+
+/// Ghi một hãng: hạn mức và biểu phí từ bảng phí, tỷ giá từ trang tỷ giá.
+async fn save(
+    st: &AppState,
+    spec: &ProviderSpec,
+    sched: serde_json::Value,
+    rate: PageRate,
+    bands: &[FeeBand],
+) -> anyhow::Result<bool> {
+    let (tiers, min, max) = bands_to_tiers(bands).context("không đọc được bảng phí")?;
+    let mid = crate::db::latest_mid(&st.pool, "JPY-VND")
+        .await?
+        .map(|m| m.rate);
+    let review = needs_review(rate.rate, mid);
+    if review {
+        tracing::warn!(slug = spec.slug, rate = %rate.rate, ?mid, "tỷ giá lệch nhiều so với thị trường, chờ duyệt");
+    }
+    let now = Utc::now();
+    // Thời điểm hãng ghi trên trang; không có hoặc lệch tương lai thì dùng thời điểm đọc.
+    let captured_at = rate
+        .updated_at
+        .filter(|t| *t <= now + chrono::Duration::minutes(10))
+        .unwrap_or(now);
+    let product_id = upsert_product(&st.pool, spec, &sched, min, Some(max)).await?;
+    let new = publish(
+        &st.pool,
+        product_id,
+        &tiers,
+        rate.rate,
+        captured_at,
+        "SCRAPE",
+        &format!("scrape:{}", spec.slug),
+        review,
+    )
+    .await?;
+    if new && !review {
+        st.compare_cache.bump();
+    }
+    Ok(new)
+}
+
+pub async fn scrape_dcom(st: &AppState) -> anyhow::Result<bool> {
+    let base = "https://sendmoney.co.jp";
+    let mut f = Fetcher {
+        http: &st.http,
+        last: None,
+    };
+    let robots = f.robots(base).await?;
+    let rate = parse_dcom_rate(&f.page(base, "/vi/fx-rate", &robots).await?)
+        .context("dcom: không thấy tỷ giá VND")?;
+    let bands = parse_dcom_fees(&f.page(base, "/vi/fee-rate", &robots).await?);
+    // Chuyển khoản tức thì vào tài khoản ngân hàng VN (theo giới thiệu của hãng); ước tính thận trọng.
+    let sched = schedule(None, true, 30, 120, (0, 0), (23, 59));
+    save(st, &DCOM, sched, rate, &bands).await
+}
+
+pub async fn scrape_brastel(st: &AppState) -> anyhow::Result<bool> {
+    anyhow::ensure!(
+        !brastel_maintenance(Utc::now()),
+        "brastel: đang giờ bảo trì, bỏ qua"
+    );
+    let base = "https://www.brastelremit.jp";
+    let mut f = Fetcher {
+        http: &st.http,
+        last: None,
+    };
+    let robots = f.robots(base).await?;
+    let rate = parse_brastel_rate(&f.page(base, "/eng/rates", &robots).await?)
+        .context("brastel: không thấy tỷ giá VND")?;
+    let bands = parse_brastel_fees(&f.page(base, "/eng/fees", &robots).await?);
+    // Hãng không công bố thời gian cụ thể: ước tính thận trọng theo ngày làm việc.
+    let sched = schedule(
+        Some(NaiveTime::from_hms_opt(15, 0, 0).expect("time")),
+        false,
+        180,
+        1440,
+        (8, 0),
+        (17, 0),
+    );
+    save(st, &BRASTEL, sched, rate, &bands).await
+}
+
+/// Chạy các hãng tuần tự; lỗi của hãng này không chặn hãng khác.
+pub async fn run_all(st: &AppState) {
+    match scrape_dcom(st).await {
+        Ok(new) => tracing::info!(new, "scrape.dcom xong"),
+        Err(e) => tracing::warn!(error = %e, "scrape.dcom lỗi"),
+    }
+    match scrape_brastel(st).await {
+        Ok(new) => tracing::info!(new, "scrape.brastel xong"),
+        Err(e) => tracing::warn!(error = %e, "scrape.brastel lỗi"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    #[test]
+    fn robots_rules() {
+        let r = "User-agent: *\nDisallow:\n";
+        assert!(robots_allowed(r, USER_AGENT, "/vi/fx-rate"));
+        let r = "User-agent: *\nAllow: /\nDisallow: /*?_rsc=\nUser-agent: meta-externalagent\nDisallow: /\n";
+        assert!(robots_allowed(r, USER_AGENT, "/rates"));
+        assert!(!robots_allowed(r, USER_AGENT, "/x?_rsc=1"));
+        assert!(!robots_allowed(r, "meta-externalagent", "/rates"));
+        let r = "User-agent: *\nDisallow: /private\nAllow: /private/rates\n\nUser-agent: WischeckBot\nDisallow: /\n";
+        assert!(!robots_allowed(r, USER_AGENT, "/public"));
+        let r = "User-agent: *\nDisallow: /private\nAllow: /private/rates\n";
+        assert!(robots_allowed(r, USER_AGENT, "/private/rates/today"));
+        assert!(!robots_allowed(r, USER_AGENT, "/private/x"));
+        assert!(robots_allowed("", USER_AGENT, "/"));
+    }
+
+    #[test]
+    fn tokens_and_numbers() {
+        let t = text_tokens("<td>1,000 - 30,000</td>\n<td rowspan=\"1\">¥400</td><td>&nbsp;</td>");
+        assert_eq!(t, vec!["1,000 - 30,000", "¥400"]);
+        assert_eq!(
+            numbers("From ¥1,000 to ¥30,000"),
+            vec![dec!(1000), dec!(30000)]
+        );
+        assert_eq!(numbers("VND 161.0000"), vec![dec!(161.0000)]);
+        assert_eq!(numbers("160.80 VND."), vec![dec!(160.80)]);
+    }
+
+    const DCOM_RATE: &str = r#"<caption align="top" >Cập nhật lúc:  2026-12-22 12:02 </caption>
+        <tr><td>US Dollar (USD)</td><td><table><tr><td align="center">USD 0.0067</td></tr></table></td></tr>
+        <tr><td colspan="1" style="vertical-align: middle;" >Viet Nam Dong (VND)</td>
+        <td align="center" colspan="1"><table border="1"><tr>
+        <td align="center">VND 161.0000</td></tr></table></td>
+        <td><table><tr><td algin="center">JPY 0.006223</td></tr></table></td></tr>"#;
+
+    const DCOM_FEES: &str = r#"<h2>CHUYỂN ĐẾN VIỆT NAM VÀ INDONESIA</h2><span>(Áp dụng cho chuyển khoản)</span>
+        <table class="table table-bordered fee-table"><thead><tr><th>Số tiền chuyển</th><th>Phí dịch vụ</th></tr></thead>
+        <tbody><tr><td>1,000 - 30,000</td><td rowspan="1">¥400</td><td rowspan="1">40 điểm</td>
+        <td rowspan="4"><span>DCOM sẽ thu phụ phí ¥2,500 đối với giao dịch nhận bằng tiền Yên.</span></td></tr>
+        <tr></tr><tr><td>30,001 - 250,000</td><td>¥1,000</td><td>100 điểm</td></tr>
+        <tr><td>250,001 - 1,000,000</td><td>¥1,750</td><td>175 điểm</td></tr></tbody></table>
+        <h2>CHUYỂN ĐẾN PHILIPPINES</h2><table><tr><td>1,000 - 50,000</td><td>¥999</td></tr></table>"#;
+
+    #[test]
+    fn dcom_pages() {
+        let r = parse_dcom_rate(DCOM_RATE).unwrap();
+        assert_eq!(r.rate, dec!(161.0000));
+        assert_eq!(
+            r.updated_at,
+            Some(Utc.with_ymd_and_hms(2026, 12, 22, 3, 2, 0).unwrap())
+        );
+        let b = parse_dcom_fees(DCOM_FEES);
+        assert_eq!(
+            b,
+            vec![
+                FeeBand {
+                    min: dec!(1000),
+                    max: dec!(30000),
+                    fee: dec!(400)
+                },
+                FeeBand {
+                    min: dec!(30001),
+                    max: dec!(250000),
+                    fee: dec!(1000)
+                },
+                FeeBand {
+                    min: dec!(250001),
+                    max: dec!(1000000),
+                    fee: dec!(1750)
+                },
+            ]
+        );
+        let (tiers, min, max) = bands_to_tiers(&b).unwrap();
+        assert_eq!((min, max), (dec!(1000), dec!(1000000)));
+        let fee = |x| tiers.iter().find(|t| t.contains(x)).map(|t| t.fee(x));
+        assert_eq!(fee(dec!(30000)), Some(dec!(400)));
+        assert_eq!(fee(dec!(30001)), Some(dec!(1000)));
+        assert_eq!(fee(dec!(1000000)), Some(dec!(1750)));
+    }
+
+    const BRASTEL_RATE: &str = r#"<h2>Today's rate<span class="small last-update">Last update
+        : 2026/12/22 23:19</span></h2>
+        <tr class="row all" data-marker="all-BR"><td class="col-xchg-rate"><div class="content">25.10 BRL</div></td></tr>
+        <tr class="row all" data-marker="all-V1"><td class="col-country"><div class="row">
+        <div class="col-xs-12 col-sm-8 v-middle">Vietnam<span style="display: none">I0001-0025-0010</span></div></div></td>
+        <td class="col-base-cur"><div class="content">1 JPY =
+            </div></td>
+        <td class="col-xchg-rate"><div class="content">
+            160.80 VND</div></td></tr>"#;
+
+    // Cấu trúc thật của /eng/fees (22/12/2026): "¥" nằm trong <span> riêng.
+    const BRASTEL_FEES: &str = r#"<div class="transfer-fees-container country-PH"><table class="fees-data">
+        <tr><td>From ¥1,000 to ¥50,000</td><td><span class="currency-before">¥</span>999</td></tr></table></div>
+        <div class="transfer-fees-container country-V1"><table class="fees-data"><thead><tr>
+        <th class="amount">Transfer Amount</th><th class="fee-value">Transfer Fee</th></tr></thead><tbody>
+        <tr class="first"><td class="amount first-col">From ¥1,000 to ¥30,000</td>
+        <td class="fee-value col-value">
+        <span class="currency-before">¥</span>390</td></tr>
+        <tr class=""><td class="amount first-col">From ¥30,001 to ¥300,000</td>
+        <td class="fee-value col-value"><span class="currency-before">¥</span>880</td></tr>
+        <tr class=""><td class="amount first-col">From ¥300,001 to ¥800,000</td>
+        <td class="fee-value col-value"><span class="currency-before">¥</span>1,680</td></tr>
+        </tbody></table></div></div>
+        <table class="fees-data"><tr><td>Min. remittance amount per transaction</td><td>¥1,000</td></tr></table>"#;
+
+    #[test]
+    fn brastel_pages() {
+        let r = parse_brastel_rate(BRASTEL_RATE).unwrap();
+        assert_eq!(r.rate, dec!(160.80));
+        assert_eq!(
+            r.updated_at,
+            Some(Utc.with_ymd_and_hms(2026, 12, 22, 14, 19, 0).unwrap())
+        );
+        let b = parse_brastel_fees(BRASTEL_FEES);
+        assert_eq!(b.len(), 3);
+        assert_eq!(
+            b[0],
+            FeeBand {
+                min: dec!(1000),
+                max: dec!(30000),
+                fee: dec!(390)
+            }
+        );
+        assert_eq!(
+            b[2],
+            FeeBand {
+                min: dec!(300001),
+                max: dec!(800000),
+                fee: dec!(1680)
+            }
+        );
+        assert!(parse_brastel_rate("<html></html>").is_none());
+        assert!(parse_brastel_fees("<html></html>").is_empty());
+    }
+
+    #[test]
+    fn maintenance_and_review() {
+        let jst = |d, h, m| {
+            Tokyo
+                .with_ymd_and_hms(2026, 12, d, h, m, 0)
+                .unwrap()
+                .with_timezone(&Utc)
+        };
+        assert!(brastel_maintenance(jst(23, 4, 30))); // thứ Tư 04:30
+        assert!(brastel_maintenance(jst(22, 22, 0))); // thứ Ba 22:00
+        assert!(!brastel_maintenance(jst(24, 12, 0))); // thứ Năm 12:00
+        assert!(!needs_review(dec!(160.8), Some(dec!(161.48))));
+        assert!(needs_review(dec!(181.48), Some(dec!(161.48))));
+        assert!(!needs_review(dec!(181.48), None));
+    }
+}

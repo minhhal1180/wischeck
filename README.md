@@ -51,9 +51,11 @@ Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck ingest`
 | Tỷ giá thị trường JPY→VND | Wise Comparison API (tỷ giá thị trường thời gian thực, markup 0); open.er-api.com, dự phòng fawazahmed0/currency-api (kèm 90 ngày lịch sử) | Mỗi giờ |
 | Kênh **Wise** (phí, tỷ giá, thời gian) | [Wise Comparison API v4](https://docs.wise.com/api-reference/comparison) — hỏi ở 6 mức số tiền để dựng biểu phí | Mỗi giờ |
 | Mốc "đổi qua ngân hàng" | Bảng tỷ giá XML công khai của Vietcombank (tỷ giá mua chuyển khoản JPY) | Mỗi giờ |
-| Giấy phép Wise Payments Japan K.K. | Trang thông tin công ty của Wise (関東財務局長 第00040号) | Kiểm tra thủ công định kỳ |
+| Kênh **DCOM** (tỷ giá, bậc phí, hạn mức) | Trang công khai `sendmoney.co.jp/vi/fx-rate`, `/vi/fee-rate` (chữ trong HTML) | Mỗi giờ |
+| Kênh **Brastel Remit** (tỷ giá, bậc phí, hạn mức) | Trang công khai `brastelremit.jp/eng/rates`, `/eng/fees` (chữ trong HTML; bỏ qua giờ bảo trì) | Mỗi giờ |
+| Giấy phép | Trang thông tin của từng hãng: Wise 関東財務局長 第00040号, DCOM 北陸財務局長 第00001号, Brastel 関東財務局長 第00016号 | Kiểm tra thủ công định kỳ |
 
-Các hãng không có API công khai không được đưa vào. `DEMO_MODE=true` thêm 4 nhà cung cấp mẫu Demo A–D để trình diễn khi không có mạng.
+Thu thập HTML theo FR-ING-006: chỉ các hãng đã kiểm tra điều khoản sử dụng và `robots.txt` (22/12/2026), User-Agent `WischeckBot`, kiểm tra `robots.txt` mỗi lượt, cách nhau ≥ 10 giây, tối đa 1 lần/giờ, chỉ lưu con số. Tỷ giá lệch > 5% so với tỷ giá thị trường vào trạng thái chờ duyệt. Đã loại: Seven Bank (điều khoản cấm sử dụng "thông tin" khi chưa xin phép), SBI Remit (trang chủ tạm dừng từ 10/2026), KyoDai/Ria (tỷ giá chỉ hiện qua ứng dụng JavaScript, có chặn bot). `DEMO_MODE=true` thêm 4 nhà cung cấp mẫu Demo A–D để trình diễn khi không có mạng.
 
 Lệnh `wischeck make-admin <email> [ADMIN|DATA_OPS]` cấp quyền quản trị (người đó đăng nhập bằng email này).
 Khi chưa cấu hình SMTP, mã OTP đăng nhập được ghi vào log máy chủ.

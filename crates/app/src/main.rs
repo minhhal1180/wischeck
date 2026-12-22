@@ -4,7 +4,7 @@
 //! - `wischeck` hoặc `wischeck serve` — chạy máy chủ web
 //! - `wischeck seed` — tạo dữ liệu mẫu (nếu CSDL trống)
 //! - `wischeck poll-fx` — kéo tỷ giá thị trường một lần
-//! - `wischeck ingest` — kéo dữ liệu thật (Wise, Vietcombank) một lần
+//! - `wischeck ingest` — kéo dữ liệu thật (Wise, Vietcombank, DCOM, Brastel) một lần
 //! - `wischeck backfill [ngày]` — nạp ngược lịch sử tỷ giá (mặc định 90 ngày)
 
 mod account;
@@ -24,6 +24,7 @@ mod jobs;
 mod mailer;
 mod notify;
 mod ratelimit;
+mod scrape;
 mod seed;
 mod service;
 mod state;
@@ -149,6 +150,22 @@ async fn main() -> anyhow::Result<()> {
                     "không đổi"
                 }
             );
+            for (name, res) in [
+                ("DCOM", scrape::scrape_dcom(&st).await),
+                ("Brastel", scrape::scrape_brastel(&st).await),
+            ] {
+                match res {
+                    Ok(new) => println!(
+                        "{name}: {}",
+                        if new {
+                            "đã thêm tỷ giá mới"
+                        } else {
+                            "không đổi"
+                        }
+                    ),
+                    Err(e) => println!("{name}: lỗi — {e:#}"),
+                }
+            }
         }
         "backfill" => {
             let days = args.get(2).and_then(|d| d.parse().ok()).unwrap_or(90);
@@ -876,12 +893,12 @@ mod http_tests {
         let (_, html) = get(&app, "/", false).await;
         assert!(!html.contains("chế độ demo"));
         let (n,): (i64,) = sqlx::query_as(
-            "select count(*) from licensed_entities where license_no = '関東財務局長 第00040号'",
+            "select count(*) from licensed_entities where license_no like '%minh họa%'",
         )
         .fetch_one(&st.pool)
         .await
         .unwrap();
-        assert_eq!(n, 1);
+        assert_eq!(n, 0);
         // Bật lại demo thì nhà cung cấp mẫu hiện lại.
         let mut cfg = (*st.config).clone();
         cfg.demo_mode = true;

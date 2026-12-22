@@ -195,16 +195,7 @@ pub async fn apply_data_mode(st: &AppState) -> anyhow::Result<()> {
         sqlx::query("delete from licensed_entities where license_no like '%minh họa%'")
             .execute(&st.pool)
             .await?;
-        let name = "Wise Payments Japan K.K. (ワイズ・ペイメンツ・ジャパン株式会社)";
-        sqlx::query(
-            "insert into licensed_entities (name, name_normalized, country, regulator, license_no, source_url)
-             select $1, $2, 'JP', 'Kanto Local Finance Bureau (関東財務局)', '関東財務局長 第00040号', 'https://wise.com/jp/about/corporate'
-             where not exists (select 1 from licensed_entities where license_no = '関東財務局長 第00040号')",
-        )
-        .bind(name)
-        .bind(crate::content::normalize_name(name))
-        .execute(&st.pool)
-        .await?;
+        // Mục tra cứu giấy phép của các nhà cung cấp thật được thêm khi kéo dữ liệu (upsert_product).
     }
     if r.rows_affected() > 0 {
         st.compare_cache.bump();
@@ -229,40 +220,84 @@ fn wise_schedule(max_minutes: i64) -> serde_json::Value {
     serde_json::to_value(s).expect("schedule json")
 }
 
-/// Nhà cung cấp, giấy phép và sản phẩm Wise (tạo nếu chưa có). Trả về id sản phẩm.
-async fn ensure_wise(pool: &sqlx::PgPool, schedule: &serde_json::Value) -> anyhow::Result<Uuid> {
+/// Thông tin cố định của một nhà cung cấp thật và sản phẩm JP→VN của họ.
+pub struct ProviderSpec {
+    pub slug: &'static str,
+    pub name: &'static str,
+    pub legal_name: &'static str,
+    pub website: &'static str,
+    pub regulator: &'static str,
+    pub license_no: &'static str,
+    pub license_source: &'static str,
+    pub pay_in: &'static str,
+    pub payout: &'static str,
+    pub fee_mode: &'static str,
+    pub product_url: &'static str,
+}
+
+/// Tạo (hoặc bật lại) nhà cung cấp, giấy phép, mục tra cứu giấy phép và sản phẩm; cập nhật lịch
+/// xử lý và hạn mức. Trả về id sản phẩm.
+pub async fn upsert_product(
+    pool: &sqlx::PgPool,
+    spec: &ProviderSpec,
+    schedule: &serde_json::Value,
+    limit_min: Decimal,
+    limit_max: Option<Decimal>,
+) -> anyhow::Result<Uuid> {
     ensure_corridor(pool).await?;
     let (provider_id,): (Uuid,) = sqlx::query_as(
         "insert into providers (slug, name, legal_name, website_url, vi_support)
-         values ($1, 'Wise', 'Wise Payments Japan K.K.', 'https://wise.com/jp/', '')
+         values ($1, $2, $3, $4, '')
          on conflict (slug) do update set status = 'ACTIVE'
          returning id",
     )
-    .bind(WISE_SLUG)
+    .bind(spec.slug)
+    .bind(spec.name)
+    .bind(spec.legal_name)
+    .bind(spec.website)
     .fetch_one(pool)
     .await?;
     sqlx::query(
         "insert into licenses (provider_id, country, regulator, license_type, license_no, status, verified_at, source_url)
-         select $1, 'JP', 'Kanto Local Finance Bureau (関東財務局)', 'Funds Transfer Service Provider (資金移動業)',
-                '関東財務局長 第00040号', 'VERIFIED', now(), 'https://wise.com/jp/about/corporate'
+         select $1, 'JP', $2, 'Funds Transfer Service Provider (資金移動業)', $3, 'VERIFIED', now(), $4
          where not exists (select 1 from licenses where provider_id = $1)",
     )
     .bind(provider_id)
+    .bind(spec.regulator)
+    .bind(spec.license_no)
+    .bind(spec.license_source)
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "insert into licensed_entities (name, name_normalized, country, regulator, license_no, source_url)
+         select $1, $2, 'JP', $3, $4, $5
+         where not exists (select 1 from licensed_entities where license_no = $4)",
+    )
+    .bind(spec.legal_name)
+    .bind(crate::content::normalize_name(&format!("{} {}", spec.name, spec.legal_name)))
+    .bind(spec.regulator)
+    .bind(spec.license_no)
+    .bind(spec.license_source)
     .execute(pool)
     .await?;
     let existing: Option<(Uuid,)> = sqlx::query_as(
         "select id from products where provider_id = $1 and corridor_code = $2
-         and pay_in = 'BANK_TRANSFER' and payout = 'VN_BANK_ACCOUNT' limit 1",
+         and pay_in = $3 and payout = $4 limit 1",
     )
     .bind(provider_id)
     .bind(CORRIDOR)
+    .bind(spec.pay_in)
+    .bind(spec.payout)
     .fetch_optional(pool)
     .await?;
     let product_id = match existing {
         Some((id,)) => {
-            sqlx::query("update products set schedule = $2, status = 'ACTIVE' where id = $1")
+            sqlx::query("update products set schedule = $2, limit_min = $3, limit_max = $4, fee_mode = $5, status = 'ACTIVE' where id = $1")
                 .bind(id)
                 .bind(Json(schedule))
+                .bind(limit_min)
+                .bind(limit_max)
+                .bind(spec.fee_mode)
                 .execute(pool)
                 .await?;
             id
@@ -270,12 +305,18 @@ async fn ensure_wise(pool: &sqlx::PgPool, schedule: &serde_json::Value) -> anyho
         None => {
             let (id,): (Uuid,) = sqlx::query_as(
                 "insert into products (provider_id, corridor_code, pay_in, payout, fee_mode, limit_min, limit_max, schedule, website_url)
-                 values ($1, $2, 'BANK_TRANSFER', 'VN_BANK_ACCOUNT', 'DEDUCTED', 1, null, $3, 'https://wise.com/jp/')
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                  returning id",
             )
             .bind(provider_id)
             .bind(CORRIDOR)
+            .bind(spec.pay_in)
+            .bind(spec.payout)
+            .bind(spec.fee_mode)
+            .bind(limit_min)
+            .bind(limit_max)
             .bind(Json(schedule))
+            .bind(spec.product_url)
             .fetch_one(pool)
             .await?;
             id
@@ -283,6 +324,65 @@ async fn ensure_wise(pool: &sqlx::PgPool, schedule: &serde_json::Value) -> anyho
     };
     Ok(product_id)
 }
+
+/// Ghi biểu phí (phiên bản mới chỉ khi phí đổi) và tỷ giá (bỏ qua nếu đã có bản cùng thời điểm).
+/// `quarantine = true` thì tỷ giá vào trạng thái chờ duyệt (maker–checker, BR-19).
+#[allow(clippy::too_many_arguments)]
+pub async fn publish(
+    pool: &sqlx::PgPool,
+    product_id: Uuid,
+    tiers: &[FeeTier],
+    rate: Decimal,
+    captured_at: DateTime<Utc>,
+    source: &str,
+    actor: &str,
+    quarantine: bool,
+) -> anyhow::Result<bool> {
+    let current: Option<(Json<Vec<FeeTier>>, i32)> = sqlx::query_as(
+        "select tiers, version from fee_schedules where product_id = $1 order by version desc limit 1",
+    )
+    .bind(product_id)
+    .fetch_optional(pool)
+    .await?;
+    if current.as_ref().map(|(t, _)| t.0.as_slice()) != Some(tiers) {
+        let version = current.map(|(_, v)| v + 1).unwrap_or(1);
+        sqlx::query("insert into fee_schedules (product_id, version, valid_from, tiers, created_by, approved_by) values ($1, $2, now(), $3, $4, $4)")
+            .bind(product_id)
+            .bind(version)
+            .bind(Json(tiers))
+            .bind(actor)
+            .execute(pool)
+            .await?;
+        tracing::info!(actor, version, "biểu phí mới");
+    }
+    let r = sqlx::query(
+        "insert into provider_rates (product_id, captured_at, rate, source, status)
+         select $1, $2, $3, $4, $5
+         where not exists (select 1 from provider_rates where product_id = $1 and captured_at = $2)",
+    )
+    .bind(product_id)
+    .bind(captured_at)
+    .bind(rate)
+    .bind(source)
+    .bind(if quarantine { "QUARANTINED" } else { "PUBLISHED" })
+    .execute(pool)
+    .await?;
+    Ok(r.rows_affected() > 0)
+}
+
+const WISE: ProviderSpec = ProviderSpec {
+    slug: WISE_SLUG,
+    name: "Wise",
+    legal_name: "Wise Payments Japan K.K. (ワイズ・ペイメンツ・ジャパン株式会社)",
+    website: "https://wise.com/jp/",
+    regulator: "Kanto Local Finance Bureau (関東財務局)",
+    license_no: "関東財務局長 第00040号",
+    license_source: "https://wise.com/jp/about/corporate",
+    pay_in: "BANK_TRANSFER",
+    payout: "VN_BANK_ACCOUNT",
+    fee_mode: "DEDUCTED",
+    product_url: "https://wise.com/jp/",
+};
 
 /// Kéo báo giá Wise, cập nhật biểu phí (chỉ tạo phiên bản mới khi phí đổi) và ghi tỷ giá.
 pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
@@ -358,30 +458,20 @@ pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
     let tiers = tiers_from_samples(&samples);
 
     let pool = &st.pool;
-    let product_id = ensure_wise(pool, &wise_schedule(max_minutes)).await?;
-    let current: Option<(Json<Vec<FeeTier>>, i32)> = sqlx::query_as(
-        "select tiers, version from fee_schedules where product_id = $1 order by version desc limit 1",
-    )
-    .bind(product_id)
-    .fetch_optional(pool)
-    .await?;
-    if current.as_ref().map(|(t, _)| &t.0) != Some(&tiers) {
-        let version = current.map(|(_, v)| v + 1).unwrap_or(1);
-        sqlx::query("insert into fee_schedules (product_id, version, valid_from, tiers, created_by, approved_by) values ($1, $2, now(), $3, 'wise-api', 'wise-api')")
-            .bind(product_id)
-            .bind(version)
-            .bind(Json(&tiers))
-            .execute(pool)
-            .await?;
-        tracing::info!(version, "wise: biểu phí mới");
-    }
+    let product_id =
+        upsert_product(pool, &WISE, &wise_schedule(max_minutes), Decimal::ONE, None).await?;
     let now = Utc::now();
-    sqlx::query("insert into provider_rates (product_id, captured_at, rate, source) values ($1, $2, $3, 'PUBLIC_API')")
-        .bind(product_id)
-        .bind(now)
-        .bind(rate)
-        .execute(pool)
-        .await?;
+    publish(
+        pool,
+        product_id,
+        &tiers,
+        rate,
+        now,
+        "PUBLIC_API",
+        "wise-api",
+        false,
+    )
+    .await?;
     if let Some(mid) = mid {
         crate::db::insert_mid(pool, "JPY-VND", now, mid, "wise.com (tỷ giá thị trường)").await?;
         crate::db::refresh_daily(pool).await?;
@@ -433,6 +523,8 @@ pub async fn run_all(st: &AppState) {
         Ok(new) => tracing::info!(new, "ingest.vietcombank xong"),
         Err(e) => tracing::warn!(error = %e, "ingest.vietcombank lỗi"),
     }
+    // Trang công khai của các hãng đã kiểm tra điều khoản (DCOM, Brastel).
+    crate::scrape::run_all(st).await;
 }
 
 #[cfg(test)]
