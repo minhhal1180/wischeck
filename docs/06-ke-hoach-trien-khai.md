@@ -44,9 +44,18 @@ Nguồn VM cho phương án B, theo thứ tự ưu tiên:
 
 Cấu hình tối thiểu: 1 vCPU, 1 GB RAM (thêm 1 GB swap), 10 GB đĩa, Ubuntu 24.04 LTS.
 
+> **Đã chốt (22/12/2026):**
+> - Dùng credit DigitalOcean từ GitHub Student Developer Pack. Trang của DigitalOcean ghi 100 USD, dùng trong 1 năm, chỉ cho tài khoản mới [CẦN XÁC NHẬN lúc kích hoạt].
+> - Droplet Basic x86_64, 1 vCPU / 1 GB, vùng Singapore (gần Việt Nam và Nhật). Giá khoảng 6 USD/tháng, nên credit dư cho cả đồ án.
+> - Binary build cho `x86_64` trên GitHub Actions.
+
 **Tên miền:**
 - Một subdomain cố định trên tên miền nhóm sở hữu (ví dụ `wischeck.<ten-mien>`), quản lý DNS bằng Cloudflare (gói Free).
-- Nguồn tên miền: Student Pack, hoặc chương trình tên miền `.id.vn` miễn phí cho người trẻ của VNNIC [CẦN XÁC NHẬN điều kiện], hoặc mua (khoảng 30–300.000đ/năm).
+- Nguồn tên miền, theo thứ tự đề xuất:
+  1. **`.tech` miễn phí 1 năm trong Student Pack**: đăng ký nhanh, không cần eKYC, đổi nameserver sang Cloudflare được. Giá gia hạn từ năm thứ 2 có thể cao, nhưng đồ án chỉ cần năm đầu.
+  2. **Name.com miễn phí 1 năm trong Student Pack**: chọn trong danh sách đuôi được hỗ trợ (danh sách thay đổi theo thời gian, thường không có `.com`).
+  3. **`.id.vn` của VNNIC**: miễn phí 2 năm cho công dân 18–23 tuổi, qua eKYC bằng CCCD, gia hạn khoảng 50.000đ/năm. Hợp nếu muốn giữ lâu dài, nhưng tên miền đứng tên cá nhân. Chương trình công bố cho giai đoạn 2024–2025 [CẦN XÁC NHẬN còn mở].
+  4. Không có tên miền: subdomain miễn phí của DuckDNS trỏ về IP droplet, HTTPS bằng Caddy + Let's Encrypt. Không dùng được Cloudflare Tunnel; phải mở cổng 80/443.
 
 ## 4. Kiến trúc triển khai
 
