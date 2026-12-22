@@ -105,7 +105,7 @@ Gói cài đặt là một file `wischeck-<phiên bản>-<kiến trúc>.tar.gz` 
 - [x] Workflow `release.yml`: đẩy tag `v*` thì chạy test, build release `x86_64` trên Ubuntu 24.04, đóng gói, đính vào GitHub Release.
 - [x] Đưa repo lên GitHub (repo private) để workflow chạy được; bản `v0.1.0` build thành công.
 
-> **Tiến độ (22/12/2026):** VM Azure `40.81.24.176` (East Asia, B2ats_v2) đã chạy `setup-server.sh`. Bản `v0.1.0` đã cài: dịch vụ chạy, dữ liệu mẫu và 89 ngày tỷ giá đã nạp, admin đã cấp, sao lưu chạy thử được. Tên miền `wischeck.tech` (Namify, miễn phí 1 năm qua Student Pack) đã đưa về Cloudflare; tunnel `wischeck-prod` chạy trên VM; **https://wischeck.tech** hoạt động.
+> **Tiến độ (22/12/2026):** VM Azure `40.81.24.176` (East Asia, B2ats_v2) đã chạy `setup-server.sh`. Bản `v0.1.0` đã cài: dịch vụ chạy, dữ liệu mẫu và 89 ngày tỷ giá đã nạp, admin đã cấp, sao lưu chạy thử được. Tên miền `wischeck.tech` (Namify, miễn phí 1 năm qua Student Pack) đã đưa về Cloudflare; tunnel `wischeck-prod` chạy trên VM; **https://wischeck.tech** hoạt động. Từ bản `v0.2.1` chạy `DEMO_MODE=false`: chỉ dữ liệu thật từ nguồn miễn phí (Wise API, tỷ giá Vietcombank, tỷ giá thị trường).
 
 ### Giai đoạn 2. Dựng máy (nửa ngày)
 - [ ] Cập nhật hệ điều hành, tạo user quản trị dùng khóa SSH, tắt đăng nhập SSH bằng mật khẩu, bật `ufw` (chỉ mở 22), bật `unattended-upgrades`, thêm 1 GB swap.

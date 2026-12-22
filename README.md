@@ -48,7 +48,7 @@ Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck ingest`
 
 | Dữ liệu | Nguồn | Cập nhật |
 |---|---|---|
-| Tỷ giá thị trường JPY→VND | open.er-api.com, dự phòng fawazahmed0/currency-api (kèm 90 ngày lịch sử) | Mỗi giờ |
+| Tỷ giá thị trường JPY→VND | Wise Comparison API (tỷ giá thị trường thời gian thực, markup 0); open.er-api.com, dự phòng fawazahmed0/currency-api (kèm 90 ngày lịch sử) | Mỗi giờ |
 | Kênh **Wise** (phí, tỷ giá, thời gian) | [Wise Comparison API v4](https://docs.wise.com/api-reference/comparison) — hỏi ở 6 mức số tiền để dựng biểu phí | Mỗi giờ |
 | Mốc "đổi qua ngân hàng" | Bảng tỷ giá XML công khai của Vietcombank (tỷ giá mua chuyển khoản JPY) | Mỗi giờ |
 | Giấy phép Wise Payments Japan K.K. | Trang thông tin công ty của Wise (関東財務局長 第00040号) | Kiểm tra thủ công định kỳ |
