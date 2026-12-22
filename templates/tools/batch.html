@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Gộp đơn hay gửi lẻ — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <p class="small"><a href="/cong-cu">← Công cụ</a></p>
+  <h1 style="margin-top:4px">Gộp đơn hay gửi lẻ?</h1>
+  <p class="muted" style="margin-top:6px">Mỗi lần gửi thường mất một khoản phí cố định. Gửi thưa hơn thì tổng phí ít hơn.</p>
+  <form class="panel form-grid" method="get" action="/cong-cu/gop-don" style="margin-top:16px">
+    <div class="field"><label class="lb" for="total">Tổng số tiền định gửi</label><div class="money"><input id="total" name="total" inputmode="decimal" value="{{ total }}"><span>JPY</span></div></div>
+    <div class="field"><label class="lb" for="months">Trong bao nhiêu tháng</label><input class="inp num" id="months" name="months" inputmode="numeric" value="{{ months }}"></div>
+    <div class="span2"><button class="wc-btn wc-btn--primary wc-btn--lg" type="submit">Tính</button></div>
+  </form>
+  {% if let Some(e) = error %}<div class="alert a-err" style="margin-top:16px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}
+  {% if !rows.is_empty() %}
+  <div class="results" style="margin-top:20px">
+    {% for r in rows %}
+    <article class="card{% if r.best %} best{% endif %}">
+      <div class="ctop"><h3>{{ r.label }}</h3>{% if r.best %}<span class="badge b-best"><svg class="icon"><use href="#i-trophy"/></svg>Nhận nhiều nhất</span>{% endif %}</div>
+      <p class="small muted">Mỗi lần {{ r.amount_each }} qua {{ r.provider }}</p>
+      <p class="recv">{{ r.receive_total }}</p>
+      <div class="facts"><span>Tổng chi phí so với tỷ giá thị trường: <b class="num">{{ r.cost_total }}</b></span>
+        <span class="{% if r.saving_positive %}good{% endif %}">{{ r.saving }}</span></div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="alert a-warn" style="margin-top:16px"><svg class="icon"><use href="#i-alert"/></svg><span>Giả định tỷ giá không đổi. Gửi thưa hơn nghĩa là người nhà nhận tiền thưa hơn, và bạn chịu rủi ro tỷ giá trong thời gian giữ tiền.</span></div>
+  {% endif %}
+</div></section>
+{% endblock %}

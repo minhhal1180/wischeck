@@ -1,15 +1,17 @@
 //! Trang HTML (Askama + htmx) theo quy chuẩn thiết kế `docs/05-quy-chuan-thiet-ke-frontend.md`.
 
+use crate::auth::Viewer;
 use crate::db::{self, enum_str};
 use crate::dto::*;
 use crate::error::AppError;
 use crate::fmt;
 use crate::service;
 use crate::state::AppState;
+use crate::views::{message, render, Nav};
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use axum_extra::extract::Query;
@@ -41,6 +43,7 @@ pub struct Chip {
 }
 
 pub struct CardView {
+    pub product_id: String,
     pub rank: usize,
     pub best: bool,
     pub eligible: bool,
@@ -68,6 +71,7 @@ pub struct CardView {
 }
 
 pub struct ResultsView {
+    pub comparison_id: String,
     pub cards: Vec<CardView>,
     pub meta: String,
     pub mid_line: Option<String>,
@@ -80,6 +84,8 @@ pub struct ResultsView {
 #[derive(Template)]
 #[template(path = "index.html")]
 struct IndexPage {
+    nav: Nav,
+    trend: Option<String>,
     corridors: Vec<(String, String, bool)>,
     amount: String,
     currency_code: String,
@@ -165,6 +171,7 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                 .map(|c| (pct_of(c.fee_cost_vnd), pct_of(c.fx_markup_vnd)))
                 .unwrap_or(("0".into(), "0".into()));
             CardView {
+                product_id: r.product_id.clone(),
                 rank: r.rank,
                 best: r.rank == 1 && r.eligible,
                 eligible: r.eligible,
@@ -258,6 +265,7 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
         ),
     };
     ResultsView {
+        comparison_id: resp.comparison_id.clone(),
         meta,
         mid_line: resp.mid_rate.as_ref().map(|m| {
             format!(
@@ -282,6 +290,7 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
 
 fn error_view(msg: String) -> ResultsView {
     ResultsView {
+        comparison_id: String::new(),
         cards: vec![],
         meta: String::new(),
         mid_line: None,
@@ -310,16 +319,6 @@ pub struct CompareForm {
     promos: Option<String>,
 }
 
-fn render<T: Template>(t: &T) -> Response {
-    match t.render() {
-        Ok(html) => Html(html).into_response(),
-        Err(e) => {
-            tracing::error!(error = %e, "lỗi render template");
-            (StatusCode::INTERNAL_SERVER_ERROR, "Lỗi hiển thị trang").into_response()
-        }
-    }
-}
-
 fn chips<T: serde::Serialize + Copy + PartialEq>(
     name: &'static str,
     all: &[T],
@@ -342,17 +341,20 @@ fn chips<T: serde::Serialize + Copy + PartialEq>(
 
 async fn index(
     State(st): State<AppState>,
+    v: Viewer,
     headers: HeaderMap,
     Query(form): Query<CompareForm>,
 ) -> Response {
     let corridors = match db::corridors(&st.pool).await {
         Ok(c) if !c.is_empty() => c,
         Ok(_) => {
-            return (
+            return message(
+                v.nav(&st, "compare"),
                 StatusCode::SERVICE_UNAVAILABLE,
-                "Chưa có dữ liệu hành lang. Hãy chạy `wischeck seed`.",
+                "Chưa có dữ liệu",
+                "Chưa có hành lang chuyển tiền nào. Quản trị viên cần chạy `wischeck seed` hoặc thêm dữ liệu.",
+                "/",
             )
-                .into_response()
         }
         Err(e) => return AppError::from(e).into_response(),
     };
@@ -415,7 +417,14 @@ async fn index(
     use PayInMethod as I;
     use PayoutMethod as O;
     let quick_base = corridor.default_amount;
+    let trend = service::trend(&st, &corridor.pair(), 30, Utc::now())
+        .await
+        .ok()
+        .flatten()
+        .map(|t| t.headline_vi);
     let page = IndexPage {
+        nav: v.nav(&st, "compare"),
+        trend,
         corridors: corridors
             .iter()
             .map(|c| {
@@ -476,6 +485,7 @@ async fn index(
 #[derive(Template)]
 #[template(path = "provider.html")]
 struct ProviderPage {
+    nav: Nav,
     name: String,
     legal_name: String,
     website_url: String,
@@ -502,7 +512,11 @@ struct ProductView {
     cash_info: Option<String>,
 }
 
-async fn provider_page(State(st): State<AppState>, Path(slug): Path<String>) -> Response {
+async fn provider_page(
+    State(st): State<AppState>,
+    v: Viewer,
+    Path(slug): Path<String>,
+) -> Response {
     let res = async {
         let p = db::provider(&st.pool, &slug)
             .await?
@@ -513,6 +527,7 @@ async fn provider_page(State(st): State<AppState>, Path(slug): Path<String>) -> 
         }
         let products = db::provider_products(&st.pool, p.id).await?;
         Ok::<_, AppError>(ProviderPage {
+            nav: v.nav(&st, "compare"),
             name: p.name,
             legal_name: p.legal_name,
             website_url: p.website_url,
@@ -566,29 +581,43 @@ async fn provider_page(State(st): State<AppState>, Path(slug): Path<String>) -> 
     .await;
     match res {
         Ok(page) => render(&page),
-        Err(e) => (e.status(), e.user_message()).into_response(),
+        Err(e) => message(
+            v.nav(&st, "compare"),
+            e.status(),
+            "Không tìm thấy",
+            &e.user_message(),
+            "/",
+        ),
     }
 }
 
 #[derive(Template)]
 #[template(path = "chart.html")]
 struct ChartPage {
+    nav: Nav,
     pair: String,
     base: String,
     trend_headline: Option<String>,
     disclaimer: &'static str,
 }
 
-async fn chart_page(State(st): State<AppState>, Path(pair): Path<String>) -> Response {
+async fn chart_page(State(st): State<AppState>, v: Viewer, Path(pair): Path<String>) -> Response {
     let pair = pair.to_uppercase();
     if !pair.chars().all(|c| c.is_ascii_uppercase() || c == '-') || pair.len() != 7 {
-        return (StatusCode::NOT_FOUND, "Không tìm thấy cặp tiền.").into_response();
+        return message(
+            v.nav(&st, "chart"),
+            StatusCode::NOT_FOUND,
+            "Không tìm thấy",
+            "Không tìm thấy cặp tiền này.",
+            "/bieu-do/JPY-VND",
+        );
     }
     let trend = service::trend(&st, &pair, 30, Utc::now())
         .await
         .ok()
         .flatten();
     render(&ChartPage {
+        nav: v.nav(&st, "chart"),
         base: pair[..3].to_string(),
         pair,
         trend_headline: trend.map(|t| t.headline_vi),

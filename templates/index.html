@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% block nav_compare %}aria-current="page"{% endblock %}
 {% block content %}
 <div class="hero">
   <div class="wrap">
@@ -64,6 +63,7 @@
 
       <section aria-labelledby="res-h">
         <div class="rhead"><h2 id="res-h">Kết quả</h2></div>
+        {% if let Some(t) = trend %}<p class="trend small"><svg class="icon s"><use href="#i-info"/></svg> {{ t }} <a href="/bieu-do/JPY-VND">Xem biểu đồ</a></p>{% endif %}
         <div id="results" aria-live="polite">{% include "_results.html" %}</div>
       </section>
     </div>

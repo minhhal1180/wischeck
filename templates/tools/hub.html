@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Công cụ — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <h1>Công cụ tính</h1>
+  <p class="muted" style="margin-top:6px">Tính bằng cùng dữ liệu phí và tỷ giá với trang so sánh. Kết quả là ước tính.</p>
+  <div class="tool-grid">
+    <a class="tool" href="/cong-cu/gop-don"><h2>Gộp đơn hay gửi lẻ</h2><p>Gửi mỗi tháng hay 2–3 tháng một lần thì người nhà nhận được nhiều hơn trong cả năm?</p><span class="wc-btn wc-btn--secondary">Tính thử</span></a>
+    <a class="tool" href="/cong-cu/chia-luong"><h2>Chia luồng khoản lớn</h2><p>Gửi khoản lớn (xây nhà, học phí) qua 1 kênh hay chia 2–3 kênh để vượt hạn mức và nhận nhiều hơn.</p><span class="wc-btn wc-btn--secondary">Tính thử</span></a>
+    <a class="tool" href="/cong-cu/quy-doi-luong"><h2>Quy đổi lương & tăng ca</h2><p>Nhập lương giờ và giờ tăng ca để biết tương đương bao nhiêu tiền Việt sau phí chuyển.</p><span class="wc-btn wc-btn--secondary">Tính thử</span></a>
+    <a class="tool" href="/tai-khoan/canh-bao"><h2>Cảnh báo tỷ giá</h2><p>Nhận tin qua Telegram hoặc email khi tỷ giá chạm ngưỡng bạn đặt.</p><span class="wc-btn wc-btn--secondary">Đặt cảnh báo</span></a>
+  </div>
+</div></section>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap narrow">
+  <h1>Đăng nhập</h1>
+  <p class="muted" style="margin-top:6px">Đăng nhập để đặt cảnh báo tỷ giá, nhắc gửi tiền và tạo link theo dõi cho người nhà. So sánh không cần đăng nhập.</p>
+  {% if let Some(e) = error %}<div class="alert a-err" role="alert" style="margin-top:16px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}
+  {% if let Some(i) = info %}<div class="alert a-info" style="margin-top:16px"><svg class="icon"><use href="#i-info"/></svg><span>{{ i }}</span></div>{% endif %}
+  <div class="panel" style="margin-top:16px">
+    {% if step_code %}
+    <form method="post" action="/dang-nhap/xac-minh">
+      <input type="hidden" name="csrf" value="{{ nav.csrf }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="email" value="{{ email }}">
+      <div class="field"><label class="lb" for="code">Mã 6 số gửi tới {{ email }}</label>
+        <input class="inp num" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus></div>
+      <button class="wc-btn wc-btn--primary wc-btn--lg full" type="submit">Xác nhận</button>
+    </form>
+    <p class="small" style="margin-top:12px"><a href="/dang-nhap?next={{ next }}">Dùng email khác</a></p>
+    {% else %}
+    <form method="post" action="/dang-nhap/otp">
+      <input type="hidden" name="csrf" value="{{ nav.csrf }}"><input type="hidden" name="next" value="{{ next }}">
+      <div class="field"><label class="lb" for="email">Email</label>
+        <input class="inp" id="email" name="email" type="email" autocomplete="email" value="{{ email }}" required autofocus></div>
+      <button class="wc-btn wc-btn--primary wc-btn--lg full" type="submit">Gửi mã đăng nhập</button>
+    </form>
+    {% if google_enabled %}
+    <p class="small muted" style="margin:16px 0 8px;text-align:center">hoặc</p>
+    <a class="wc-btn wc-btn--secondary wc-btn--lg full" href="/dang-nhap/google?next={{ next }}">Tiếp tục với Google</a>
+    {% endif %}
+    {% endif %}
+  </div>
+  <p class="cap" style="margin-top:12px">Chúng tôi chỉ lưu email của bạn để đăng nhập và gửi thông báo bạn đã bật.</p>
+</div></section>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<h1>Ngày lễ</h1>
+<p class="small muted" style="margin-top:4px">Dùng để tính thời điểm tiền về (FR-FLT-006). Cần rà soát mỗi năm.</p>
+{% if let Some(m) = message %}<div class="alert a-info" style="margin-top:12px"><svg class="icon"><use href="#i-info"/></svg><span>{{ m }}</span></div>{% endif %}
+<form class="panel" method="post" action="/admin/holidays" style="margin-top:16px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+  <div class="field"><label class="lb" for="csv">Thêm hoặc sửa: mỗi dòng <span class="mono">NƯỚC,YYYY-MM-DD,Tên</span></label>
+    <textarea class="inp mono" id="csv" name="csv" rows="4" placeholder="VN,2027-09-03,Nghỉ bù Quốc khánh"></textarea></div>
+  <button class="wc-btn wc-btn--primary" type="submit">Lưu</button>
+</form>
+<div class="scroll" style="margin-top:16px"><table>
+  <thead><tr><th>Nước</th><th>Ngày</th><th>Tên</th><th></th></tr></thead>
+  <tbody>
+  {% for h in rows %}
+  <tr><td>{{ h.country }}</td><td class="num">{{ h.date }}</td><td>{{ h.name }}</td>
+    <td class="r"><form method="post" action="/admin/holidays/delete" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><input type="hidden" name="country" value="{{ h.country }}"><input type="hidden" name="date" value="{{ h.date_iso }}"><button class="wc-btn wc-btn--ghost wc-btn--sm">Xóa</button></form></td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

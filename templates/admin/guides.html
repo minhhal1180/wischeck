@@ -1,0 +1,21 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<h1>Hướng dẫn</h1>
+{% if let Some(m) = message %}<div class="alert a-err" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ m }}</span></div>{% endif %}
+<div class="scroll" style="margin-top:16px"><table>
+  <thead><tr><th>Tiêu đề</th><th>Slug</th><th>Trạng thái</th><th></th></tr></thead>
+  <tbody>{% for (id, title, slug, status) in rows %}<tr><td>{{ title }}</td><td class="mono">{{ slug }}</td><td class="small">{{ status }}</td><td class="r"><a href="/admin/guides?edit={{ id }}">Sửa</a> · <a href="/huong-dan/{{ slug }}" target="_blank">Xem</a></td></tr>{% endfor %}</tbody>
+</table></div>
+<h2 style="margin-top:28px">{% if edit.id.is_empty() %}Thêm hướng dẫn{% else %}Sửa hướng dẫn{% endif %}</h2>
+<form class="panel form-grid" method="post" action="/admin/guides" style="margin-top:8px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}"><input type="hidden" name="id" value="{{ edit.id }}">
+  <div class="field"><label class="lb" for="slug">Slug</label><input class="inp mono" id="slug" name="slug" value="{{ edit.slug }}" required></div>
+  <div class="field"><label class="lb" for="title">Tiêu đề</label><input class="inp" id="title" name="title" value="{{ edit.title }}" required></div>
+  <div class="field"><label class="lb" for="country">Quốc gia</label><select class="inp" id="country" name="country">{% for o in edit.countries %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="provider_id">Nhà cung cấp</label><select class="inp" id="provider_id" name="provider_id">{% for o in edit.providers %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field span2"><label class="lb" for="summary">Tóm tắt</label><input class="inp" id="summary" name="summary" value="{{ edit.summary }}"></div>
+  <div class="field span2"><label class="lb" for="body_md">Nội dung (Markdown; HTML sẽ bị hiển thị dạng chữ)</label><textarea class="inp mono" id="body_md" name="body_md" rows="18" required>{{ edit.body_md }}</textarea></div>
+  <div class="field"><label class="lb" for="status">Trạng thái</label><select class="inp" id="status" name="status">{% for o in edit.statuses %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="span2"><button class="wc-btn wc-btn--primary" type="submit">Lưu (đánh dấu đã rà soát hôm nay)</button></div>
+</form>
+{% endblock %}

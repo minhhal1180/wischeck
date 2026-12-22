@@ -15,19 +15,15 @@ use uuid::Uuid;
 
 pub const DISCLAIMER: &str = "Số tiền thực nhận là ước tính theo dữ liệu tại thời điểm cập nhật. Vui lòng kiểm tra lại trên ứng dụng của nhà cung cấp trước khi xác nhận.";
 
-/// Đọc số tiền người dùng nhập theo kiểu Việt Nam: dấu chấm phân cách nghìn, dấu phẩy thập phân.
-/// Cũng chấp nhận dạng máy `100000` hoặc `1234.5` (khi không có dấu phẩy và phần sau dấu chấm không đủ 3 số).
-pub fn parse_amount(raw: &str, cur: Currency) -> AppResult<Decimal> {
+/// Đọc số kiểu Việt Nam: dấu chấm phân cách nghìn, dấu phẩy thập phân. Cũng chấp nhận dạng máy
+/// (`1234.5`) khi chỉ có một dấu chấm và phần sau dấu chấm không đúng 3 chữ số.
+pub fn parse_vi_decimal(raw: &str) -> Option<Decimal> {
     let s: String = raw
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '\u{202F}')
         .collect();
     if s.is_empty() {
-        return Err(AppError::field(
-            "amount",
-            "REQUIRED",
-            "Vui lòng nhập số tiền.",
-        ));
+        return None;
     }
     let normalized = if s.contains(',') {
         s.replace('.', "").replace(',', ".")
@@ -36,8 +32,19 @@ pub fn parse_amount(raw: &str, cur: Currency) -> AppResult<Decimal> {
     } else {
         s.replace('.', "")
     };
-    let v = Decimal::from_str(&normalized)
-        .map_err(|_| AppError::field("amount", "FORMAT", "Số tiền không hợp lệ."))?;
+    Decimal::from_str(&normalized).ok()
+}
+
+pub fn parse_amount(raw: &str, cur: Currency) -> AppResult<Decimal> {
+    if raw.trim().is_empty() {
+        return Err(AppError::field(
+            "amount",
+            "REQUIRED",
+            "Vui lòng nhập số tiền.",
+        ));
+    }
+    let v = parse_vi_decimal(raw)
+        .ok_or_else(|| AppError::field("amount", "FORMAT", "Số tiền không hợp lệ."))?;
     if v <= Decimal::ZERO {
         return Err(AppError::field("amount", "MIN", "Số tiền phải lớn hơn 0."));
     }

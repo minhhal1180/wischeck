@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Kiểm tra kênh chuyển tiền — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <h1>Kiểm tra kênh chuyển tiền</h1>
+  <p class="muted" style="margin-top:6px">Dán tên công ty, website/fanpage hoặc số tài khoản mà ai đó mời bạn chuyển tiền. Wischeck đối chiếu với danh sách tổ chức được cấp phép.</p>
+  <form class="panel inline-form" method="get" action="/kiem-tra" style="margin-top:16px">
+    <div class="field" style="flex:1;min-width:260px"><label class="lb" for="q">Tên, link hoặc số tài khoản</label><input class="inp" id="q" name="q" value="{{ q }}" maxlength="300" required minlength="3"></div>
+    <button class="wc-btn wc-btn--primary wc-btn--lg" type="submit">Kiểm tra</button>
+  </form>
+
+  {% if searched %}
+  <p class="small muted" style="margin-top:16px">Nhận dạng là: <b>{{ kind_label }}</b></p>
+  {% if licensed %}
+  <div class="alert a-info verdict" style="margin-top:8px;background:var(--c-success-bg);border-color:var(--c-success-border);color:var(--c-success)"><svg class="icon"><use href="#i-shield"/></svg>
+    <span><b>Có trong danh sách được cấp phép.</b> Hãy chắc chắn bạn đang dùng đúng ứng dụng/website chính thức của tổ chức này, không phải trang giả mạo.</span></div>
+  <div class="scroll" style="margin-top:12px"><table>
+    <thead><tr><th>Tổ chức</th><th>Cơ quan cấp</th><th>Số đăng ký</th><th class="r">Độ khớp tên</th></tr></thead>
+    <tbody>{% for m in matches %}<tr><td>{% if let Some(p) = m.profile %}<a href="{{ p }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}</td><td class="small">{{ m.regulator }}{% if !m.source_url.is_empty() %} · <a href="{{ m.source_url }}" target="_blank" rel="noopener">nguồn</a>{% endif %}</td><td class="mono">{{ m.license_no }}</td><td class="r">{{ m.similarity }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <div class="alert a-warn" style="margin-top:8px"><svg class="icon"><use href="#i-alert"/></svg>
+    <span>{% if personal_transfer %}<b>Đây không phải tổ chức được cấp phép.</b> Chuyển tiền vào tài khoản hoặc số điện thoại cá nhân để đổi ngoại tệ là hình thức "chuyển tay", không được bảo vệ khi có sự cố.{% else %}<b>Không tìm thấy trong danh sách tổ chức được cấp phép mà Wischeck có.</b> Điều này không có nghĩa chắc chắn là lừa đảo, nhưng bạn cần thận trọng và tự tra cứu trên trang của cơ quan quản lý.{% endif %}</span></div>
+  {% endif %}
+  {% endif %}
+
+  <h2 style="margin-top:32px">Dấu hiệu cần cảnh giác</h2>
+  <div class="tool-grid">
+    <div class="tool"><h3>Tỷ giá cao bất thường</h3><p>Cao hơn hẳn ngân hàng và ứng dụng có giấy phép. Không ai đổi lỗ cho bạn.</p></div>
+    <div class="tool"><h3>Chuyển vào tài khoản cá nhân</h3><p>Tổ chức hợp pháp nhận tiền qua tài khoản công ty hoặc ứng dụng chính thức.</p></div>
+    <div class="tool"><h3>Tài khoản ở Việt Nam bị phong tỏa</h3><p>Tiền "tay ba" có thể bắt nguồn từ hoạt động phạm pháp, khiến tài khoản người nhà bị khóa.</p></div>
+  </div>
+  <p style="margin-top:16px"><a href="/huong-dan/chuyen-tien-tay-ba-rui-ro">Đọc thêm: chuyển tiền "tay ba" — rủi ro và cách nhận biết</a> · <a href="/">So sánh các kênh có giấy phép</a></p>
+  <p class="cap" style="margin-top:12px">Kết quả dựa trên danh sách Wischeck đang có, chỉ mang tính tham khảo. Danh sách chính thức do cơ quan quản lý của từng nước công bố.</p>
+</div></section>
+{% endblock %}

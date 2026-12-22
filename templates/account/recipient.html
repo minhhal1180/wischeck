@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Theo dõi tiền về — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap narrow">
+  <h1>{{ title }}</h1>
+  <p class="muted" style="margin-top:6px">Kênh: {{ provider }}{% if let Some(a) = amount %} · Số tiền dự kiến: <b class="num">{{ a }}</b>{% endif %}</p>
+  <ol class="timeline">
+    {% for s in steps %}
+    <li class="{% if s.done %}done{% endif %}"><span class="dot" aria-hidden="true"></span><div><b>{{ s.label }}</b>{% if !s.when.is_empty() %}<p class="small muted">{{ s.when }}</p>{% endif %}</div></li>
+    {% endfor %}
+  </ol>
+  <div class="alert a-info"><svg class="icon"><use href="#i-clock"/></svg><span>{{ explanation }}</span></div>
+  {% if let Some(r) = received %}
+  <div class="alert a-info" style="margin-top:12px"><svg class="icon"><use href="#i-check"/></svg><span>Đã xác nhận nhận tiền lúc {{ r }}.{% if thanked %} Người gửi đã được báo.{% endif %}</span></div>
+  {% else %}
+  <form method="post" action="/r/{{ token }}/da-nhan" style="margin-top:16px"><input type="hidden" name="csrf" value="{{ nav.csrf }}">
+    <button class="wc-btn wc-btn--primary wc-btn--lg full" type="submit"><svg class="icon"><use href="#i-check"/></svg>Đã nhận được tiền</button></form>
+  {% endif %}
+  <p class="cap" style="margin-top:16px">Thời gian ước tính theo lịch xử lý của kênh, không phải trạng thái thật từ nhà cung cấp.</p>
+</div></section>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<h1>Báo sai giá</h1>
+<p class="small muted" style="margin-top:4px">Từ 3 báo cáo trong 1 giờ cho cùng một kênh, kênh tự gắn nhãn "Đang kiểm tra lại" (BR-21).</p>
+<div class="scroll" style="margin-top:16px"><table>
+  <thead><tr><th>Thời điểm</th><th>Kênh</th><th>Lý do</th><th>Người dùng thấy</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td class="small">{{ r.created_at }}</td>
+    <td><a href="/admin/products/{{ r.product_id }}">{{ r.provider }}</a><br><span class="small muted">{{ r.method }}</span></td>
+    <td>{{ r.reason }}{% if !r.note.is_empty() %}<br><span class="small muted">{{ r.note }}</span>{% endif %}</td>
+    <td class="small num">{{ r.observed }}</td>
+    <td class="r">{% if r.open %}
+      <form method="post" action="/admin/reports/{{ r.id }}" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><input type="hidden" name="status" value="RESOLVED"><button class="wc-btn wc-btn--primary wc-btn--sm">Đã xử lý</button></form>
+      <form method="post" action="/admin/reports/{{ r.id }}" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><input type="hidden" name="status" value="REJECTED"><button class="wc-btn wc-btn--neutral wc-btn--sm">Bỏ qua</button></form>
+      {% else %}<span class="small">{{ r.status }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if rows.is_empty() %}<div class="empty" style="margin-top:12px">Chưa có báo cáo nào.</div>{% endif %}
+{% endblock %}

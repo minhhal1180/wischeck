@@ -1,0 +1,67 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<p class="small"><a href="/admin/providers/{{ provider_id }}">← {{ provider_name }}</a></p>
+<h1 style="margin-top:4px">{% if product_id.is_some() %}Sản phẩm{% else %}Thêm sản phẩm{% endif %} · {{ provider_name }}</h1>
+{% if saved %}<div class="alert a-info" style="margin-top:12px"><svg class="icon"><use href="#i-check"/></svg><span>Đã lưu.</span></div>{% endif %}
+{% if let Some(m) = message %}<div class="alert a-warn" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ m }}</span></div>{% endif %}
+
+<form class="panel form-grid" method="post" action="{% if let Some(id) = product_id %}/admin/products/{{ id }}{% else %}/admin/products{% endif %}" style="margin-top:16px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}"><input type="hidden" name="provider_id" value="{{ provider_id }}">
+  <div class="field"><label class="lb" for="corridor_code">Hành lang</label><select class="inp" id="corridor_code" name="corridor_code">{% for o in form.corridors %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="status">Trạng thái</label><select class="inp" id="status" name="status">{% for o in form.status %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="pay_in">Cách nộp tiền</label><select class="inp" id="pay_in" name="pay_in">{% for o in form.pay_in %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="payout">Cách nhận tiền</label><select class="inp" id="payout" name="payout">{% for o in form.payout %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="fee_mode">Cách thu phí</label><select class="inp" id="fee_mode" name="fee_mode">{% for o in form.fee_mode %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="vnd_rounding">Làm tròn VND</label><select class="inp" id="vnd_rounding" name="vnd_rounding">{% for o in form.rounding %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="limit_min">Hạn mức tối thiểu mỗi lần</label><input class="inp num" id="limit_min" name="limit_min" value="{{ form.limit_min }}" required></div>
+  <div class="field"><label class="lb" for="limit_max">Hạn mức tối đa mỗi lần (trống = không giới hạn)</label><input class="inp num" id="limit_max" name="limit_max" value="{{ form.limit_max }}"></div>
+  <div class="field"><label class="lb" for="payout_fee_vnd">Phí phía nhận (VND)</label><input class="inp num" id="payout_fee_vnd" name="payout_fee_vnd" value="{{ form.payout_fee_vnd }}" required></div>
+  {% if product_id.is_none() %}<div class="field"><label class="lb" for="initial_fee">Phí cố định ban đầu (ngoại tệ)</label><input class="inp num" id="initial_fee" name="initial_fee" value="0"></div>{% endif %}
+  <div class="field"><label class="lb" for="cutoff">Giờ chốt (giờ nước gửi, HH:MM, trống = cả ngày)</label><input class="inp num" id="cutoff" name="cutoff" value="{{ form.cutoff }}" placeholder="15:00"></div>
+  <div class="field"><label class="lb" for="processing_start">Giờ bắt đầu xử lý ngày kế tiếp</label><input class="inp num" id="processing_start" name="processing_start" value="{{ form.processing_start }}" required></div>
+  <div class="field"><label class="lb" for="p50">Thời gian xử lý thường gặp (phút)</label><input class="inp num" id="p50" name="p50" value="{{ form.p50 }}" required></div>
+  <div class="field"><label class="lb" for="p90">Thời gian xử lý chậm, p90 (phút)</label><input class="inp num" id="p90" name="p90" value="{{ form.p90 }}" required></div>
+  <div class="field"><label class="lb" for="payout_open">Giờ mở giải ngân (giờ VN)</label><input class="inp num" id="payout_open" name="payout_open" value="{{ form.payout_open }}" required></div>
+  <div class="field"><label class="lb" for="payout_close">Giờ đóng giải ngân (giờ VN)</label><input class="inp num" id="payout_close" name="payout_close" value="{{ form.payout_close }}" required></div>
+  <label class="ck"><input type="checkbox" class="sw-t" name="weekend_source" {% if form.weekend_source %}checked{% endif %}>Nhà cung cấp xử lý cả cuối tuần</label>
+  <label class="ck"><input type="checkbox" class="sw-t" name="weekend_payout" {% if form.weekend_payout %}checked{% endif %}>Giải ngân tại VN cả cuối tuần/ngày lễ</label>
+  <div class="field span2"><label class="lb" for="cash_payin_info">Cách nộp tiền mặt (chuỗi cửa hàng, ATM, giờ miễn phí)</label><textarea class="inp" id="cash_payin_info" name="cash_payin_info" rows="2">{{ form.cash_payin_info }}</textarea></div>
+  <div class="field span2"><label class="lb" for="website_url">Website riêng của sản phẩm (trống = dùng website nhà cung cấp)</label><input class="inp" id="website_url" name="website_url" value="{{ form.website_url }}"></div>
+  {% if product_id.is_some() %}<label class="ck"><input type="checkbox" class="sw-t" name="under_review" {% if form.under_review %}checked{% endif %}>Gắn nhãn "Đang kiểm tra lại"</label>{% endif %}
+  <div class="span2"><button class="wc-btn wc-btn--primary" type="submit">{% if product_id.is_some() %}Lưu sản phẩm{% else %}Tạo sản phẩm{% endif %}</button></div>
+</form>
+
+{% if let Some(id) = product_id %}
+<h2 style="margin-top:28px">Tỷ giá</h2>
+<p class="small muted">{{ mid_line }}. Tỷ giá lệch hơn 5% so với thị trường sẽ chờ người khác duyệt.</p>
+<form class="panel inline-form" method="post" action="/admin/products/{{ id }}/rates" style="margin-top:8px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+  <div class="field"><label class="lb" for="rate">Tỷ giá (VND / 1 đơn vị)</label><input class="inp num" id="rate" name="rate" required></div>
+  <div class="field"><label class="lb" for="min_amount">Áp dụng từ số tiền</label><input class="inp num" id="min_amount" name="min_amount" value="0"></div>
+  <button class="wc-btn wc-btn--primary" type="submit">Nhập tỷ giá</button>
+</form>
+<div class="scroll" style="margin-top:8px"><table>
+  <thead><tr><th>Thời điểm</th><th class="r">Tỷ giá</th><th class="r">Từ số tiền</th><th>Nguồn</th><th>Trạng thái</th></tr></thead>
+  <tbody>{% for r in rates %}<tr><td class="small">{{ r.captured_at }}</td><td class="r num">{{ r.rate }}</td><td class="r num">{{ r.min_amount }}</td><td class="small">{{ r.source }}</td><td>{% if r.quarantined %}<span class="badge b-warn">Chờ duyệt</span> <form method="post" action="/admin/rates/{{ r.id }}/approve" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--primary wc-btn--sm">Duyệt</button></form> <form method="post" action="/admin/rates/{{ r.id }}/reject" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--neutral wc-btn--sm">Từ chối</button></form>{% else %}<span class="small">{{ r.status }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h2 style="margin-top:28px">Biểu phí</h2>
+<p class="small muted">Mỗi lần lưu tạo một phiên bản mới, có hiệu lực ngay. Phí % nhập dạng phần trăm (0,5 = 0,5%).</p>
+<div class="scroll" style="margin-top:8px"><table>
+  <thead><tr><th>Phiên bản</th><th>Hiệu lực từ</th><th>Các bậc</th></tr></thead>
+  <tbody>{% for f in fees %}<tr><td class="num">v{{ f.version }}</td><td class="small">{{ f.valid_from }}</td><td class="small num">{{ f.tiers }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<form class="panel" method="post" action="/admin/products/{{ id }}/fees" style="margin-top:12px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+  <div class="scroll"><table class="tiers">
+    <thead><tr><th>Bậc</th><th>Từ</th><th>Đến (không gồm)</th><th>Phí cố định</th><th>Phí %</th><th>Tối thiểu</th><th>Tối đa</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><input class="inp sm num" name="min1" value="0" aria-label="Từ"></td><td><input class="inp sm num" name="max1" aria-label="Đến"></td><td><input class="inp sm num" name="fixed1" aria-label="Phí cố định"></td><td><input class="inp sm num" name="pct1" aria-label="Phí %"></td><td><input class="inp sm num" name="minfee1" aria-label="Tối thiểu"></td><td><input class="inp sm num" name="maxfee1" aria-label="Tối đa"></td></tr>
+      <tr><td>2</td><td><input class="inp sm num" name="min2" aria-label="Từ"></td><td><input class="inp sm num" name="max2" aria-label="Đến"></td><td><input class="inp sm num" name="fixed2" aria-label="Phí cố định"></td><td><input class="inp sm num" name="pct2" aria-label="Phí %"></td><td><input class="inp sm num" name="minfee2" aria-label="Tối thiểu"></td><td><input class="inp sm num" name="maxfee2" aria-label="Tối đa"></td></tr>
+      <tr><td>3</td><td><input class="inp sm num" name="min3" aria-label="Từ"></td><td><input class="inp sm num" name="max3" aria-label="Đến"></td><td><input class="inp sm num" name="fixed3" aria-label="Phí cố định"></td><td><input class="inp sm num" name="pct3" aria-label="Phí %"></td><td><input class="inp sm num" name="minfee3" aria-label="Tối thiểu"></td><td><input class="inp sm num" name="maxfee3" aria-label="Tối đa"></td></tr>
+    </tbody>
+  </table></div>
+  <button class="wc-btn wc-btn--primary" type="submit" style="margin-top:12px">Lưu phiên bản biểu phí mới</button>
+</form>
+{% endif %}
+{% endblock %}

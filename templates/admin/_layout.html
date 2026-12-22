@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Quản trị — Wischeck{% endblock %}
+{% block content %}
+<div class="wrap admin">
+  <aside class="aside" aria-label="Menu quản trị">
+    <a href="/admin" {% if section == "dashboard" %}aria-current="page"{% endif %}>Tổng quan</a>
+    <a href="/admin/providers" {% if section == "providers" %}aria-current="page"{% endif %}>Nhà cung cấp</a>
+    <a href="/admin/promos" {% if section == "promos" %}aria-current="page"{% endif %}>Ưu đãi</a>
+    <a href="/admin/holidays" {% if section == "holidays" %}aria-current="page"{% endif %}>Ngày lễ</a>
+    <a href="/admin/reports" {% if section == "reports" %}aria-current="page"{% endif %}>Báo sai giá</a>
+    <a href="/admin/guides" {% if section == "guides" %}aria-current="page"{% endif %}>Hướng dẫn</a>
+    <a href="/admin/licensed" {% if section == "licensed" %}aria-current="page"{% endif %}>Danh sách cấp phép</a>
+    <a href="/admin/users" {% if section == "users" %}aria-current="page"{% endif %}>Người dùng</a>
+    <a href="/admin/audit" {% if section == "audit" %}aria-current="page"{% endif %}>Nhật ký</a>
+  </aside>
+  <section class="adm-main">{% block admin %}{% endblock %}</section>
+</div>
+{% endblock %}

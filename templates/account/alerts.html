@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Cảnh báo tỷ giá — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <h1>Cảnh báo tỷ giá</h1>
+  {% let tab = "alerts" %}{% include "account/_nav.html" %}
+  <p class="small muted num" style="margin-top:12px">{{ mid_line }}</p>
+  {% if let Some(e) = error %}<div class="alert a-err" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}
+  {% if !telegram_connected %}<div class="alert a-warn" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>Chưa kết nối Telegram, cảnh báo sẽ chỉ gửi qua email. <a href="/tai-khoan">Kết nối Telegram</a></span></div>{% endif %}
+
+  <div class="results" style="margin-top:16px">
+  {% for a in rows %}
+    <article class="card{% if !a.active %} off{% endif %}">
+      <div class="ctop"><div><h3>{{ a.title }}</h3><p class="small muted">{{ a.channels }}{% if !a.quiet.is_empty() %} · {{ a.quiet }}{% endif %} · {{ a.last }}</p></div><span class="badge {% if a.active %}b-ok{% else %}b-speed{% endif %}">{{ a.status }}</span></div>
+      <div class="inline">
+        <form method="post" action="/tai-khoan/canh-bao/{{ a.id }}" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}">
+          {% if a.active %}<button class="wc-btn wc-btn--secondary wc-btn--sm" name="action" value="pause">Tạm dừng</button>{% else %}<button class="wc-btn wc-btn--secondary wc-btn--sm" name="action" value="resume">Bật lại</button>{% endif %}
+          <button class="wc-btn wc-btn--ghost wc-btn--sm" name="action" value="delete">Xóa</button></form>
+      </div>
+    </article>
+  {% endfor %}
+  {% if rows.is_empty() %}<div class="empty">Bạn chưa có cảnh báo nào.</div>{% endif %}
+  </div>
+
+  {% if can_add %}
+  <h2 style="margin-top:28px">Thêm cảnh báo</h2>
+  <form class="panel form-grid" method="post" action="/tai-khoan/canh-bao" style="margin-top:8px">
+    <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+    <div class="field span2"><label class="lb" for="kind">Báo cho tôi khi</label><select class="inp" id="kind" name="kind">{% for o in kinds %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="lb" for="threshold">Ngưỡng</label><input class="inp num" id="threshold" name="threshold" inputmode="decimal" placeholder="Ví dụ: 162,00"></div>
+    <div class="field"><label class="lb" for="send_amount">Số tiền gửi (chỉ cho loại "Số tiền người nhà nhận")</label><div class="money"><input id="send_amount" name="send_amount" inputmode="decimal" placeholder="100.000"><span>JPY</span></div></div>
+    <fieldset class="field span2"><legend class="lb">Gửi qua</legend>
+      <div class="chips">
+        <div class="chip"><input type="checkbox" id="ch-tg" name="channels" value="TELEGRAM" {% if telegram_connected %}checked{% endif %}><label for="ch-tg"><svg class="icon s"><use href="#i-check"/></svg>Telegram</label></div>
+        <div class="chip"><input type="checkbox" id="ch-em" name="channels" value="EMAIL" {% if !telegram_connected %}checked{% endif %}><label for="ch-em"><svg class="icon s"><use href="#i-check"/></svg>Email</label></div>
+      </div>
+    </fieldset>
+    <label class="ck"><input type="checkbox" class="sw-t" name="quiet" checked>Không báo 23:00–07:00</label>
+    <label class="ck"><input type="checkbox" class="sw-t" name="once">Chỉ báo một lần</label>
+    <div class="span2"><button class="wc-btn wc-btn--primary" type="submit"><svg class="icon"><use href="#i-bell"/></svg>Tạo cảnh báo</button></div>
+  </form>
+  <p class="cap" style="margin-top:8px">Cảnh báo lặp lại tối đa 1 lần mỗi 24 giờ, và chỉ báo lại sau khi tỷ giá quay về dưới ngưỡng ít nhất 0,1%. Tỷ giá được kiểm tra mỗi giờ.</p>
+  {% else %}
+  <p class="small muted" style="margin-top:16px">Bạn đã có 10 cảnh báo đang bật (tối đa).</p>
+  {% endif %}
+</div></section>
+{% endblock %}

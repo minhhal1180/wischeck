@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Hướng dẫn — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <h1>Hướng dẫn</h1>
+  <p class="muted" style="margin-top:6px">Xác minh danh tính (eKYC), giấy tờ và cách tránh lỗi khi mở tài khoản chuyển tiền.</p>
+  <div class="tool-grid">
+    {% for g in rows %}
+    <a class="tool" href="/huong-dan/{{ g.slug }}">
+      <div class="badges"><span class="badge b-speed">{{ g.country }}</span>{% if !g.provider.is_empty() %}<span class="badge b-speed">{{ g.provider }}</span>{% endif %}{% if g.outdated %}<span class="badge b-warn">Có thể đã cũ</span>{% endif %}</div>
+      <h2>{{ g.title }}</h2><p>{{ g.summary }}</p><span class="small muted">Cập nhật {{ g.reviewed }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% if rows.is_empty() %}<div class="empty" style="margin-top:16px">Chưa có hướng dẫn nào.</div>{% endif %}
+</div></section>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Tài khoản — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <h1>Tài khoản</h1>
+  {% let tab = "overview" %}{% include "account/_nav.html" %}
+  {% if saved %}<div class="alert a-info" style="margin-top:12px"><svg class="icon"><use href="#i-check"/></svg><span>Đã lưu.</span></div>{% endif %}
+  <div class="stats">
+    <a class="stat" href="/tai-khoan/canh-bao"><span class="small muted">Cảnh báo đang bật</span><b class="num">{{ counts.0 }}</b></a>
+    <a class="stat" href="/tai-khoan/nhac-nho"><span class="small muted">Nhắc gửi</span><b class="num">{{ counts.1 }}</b></a>
+    <a class="stat" href="/tai-khoan/nguoi-nhan"><span class="small muted">Link đang hiệu lực</span><b class="num">{{ counts.2 }}</b></a>
+  </div>
+  <div class="grid2" style="margin-top:20px">
+    <form class="panel" method="post" action="/tai-khoan">
+      <h2>Thông tin</h2>
+      <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+      <p class="small muted" style="margin:8px 0 12px">Email đăng nhập: <b>{{ email }}</b></p>
+      <div class="field"><label class="lb" for="display_name">Tên hiển thị</label><input class="inp" id="display_name" name="display_name" maxlength="50" value="{{ display_name }}"></div>
+      <div class="field"><label class="lb" for="timezone">Bạn đang sống ở</label><select class="inp" id="timezone" name="timezone">{% for o in timezones %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+      <button class="wc-btn wc-btn--primary" type="submit">Lưu</button>
+    </form>
+    <div class="panel">
+      <h2>Kênh nhận thông báo</h2>
+      <div class="channel">
+        <div><b>Telegram</b><p class="small muted">{% if telegram_connected %}Đã kết nối{% else %}Chưa kết nối{% endif %}</p></div>
+        {% if telegram_connected %}
+        <form method="post" action="/tai-khoan/telegram/ngat"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--neutral wc-btn--sm">Ngắt kết nối</button></form>
+        {% else %}{% if telegram_enabled %}
+        <form method="post" action="/tai-khoan/telegram"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--secondary wc-btn--sm">Kết nối Telegram</button></form>
+        {% else %}<span class="small muted">Máy chủ chưa bật bot Telegram</span>{% endif %}{% endif %}
+      </div>
+      {% if let Some(link) = telegram_link %}
+      <div class="alert a-info" style="margin-top:12px"><svg class="icon"><use href="#i-info"/></svg>
+        <span>Mở <a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a> rồi bấm <b>Bắt đầu</b> trong Telegram. Mã có hiệu lực 15 phút. Sau đó tải lại trang này.</span></div>
+      {% endif %}
+      <div class="channel">
+        <div><b>Email</b><p class="small muted">{{ email }}{% if !email_enabled %} · máy chủ chưa cấu hình gửi email{% endif %}</p></div>
+        <span class="badge b-ok">Sẵn sàng</span>
+      </div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:20px">
+    <div class="panel">
+      <h2>Dữ liệu của bạn</h2>
+      <p class="small muted" style="margin:8px 0 12px">Tải về toàn bộ cảnh báo, nhắc nhở và kênh thông báo dạng JSON.</p>
+      <a class="wc-btn wc-btn--secondary" href="/tai-khoan/xuat-du-lieu">Xuất dữ liệu</a>
+      <form method="post" action="/dang-xuat" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--neutral">Đăng xuất</button></form>
+    </div>
+    <form class="panel" method="post" action="/tai-khoan/xoa">
+      <h2>Xóa tài khoản</h2>
+      <p class="small muted" style="margin:8px 0 12px">Xóa vĩnh viễn tài khoản, cảnh báo, nhắc nhở và link theo dõi. Không thể hoàn tác.</p>
+      <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+      <div class="field"><label class="lb" for="confirm">Nhập email của bạn để xác nhận</label><input class="inp" id="confirm" name="confirm" autocomplete="off"></div>
+      <button class="wc-btn wc-btn--danger" type="submit">Xóa tài khoản</button>
+    </form>
+  </div>
+</div></section>
+{% endblock %}

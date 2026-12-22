@@ -1,0 +1,41 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<h1>Ưu đãi</h1>
+{% if let Some(m) = message %}<div class="alert a-err" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ m }}</span></div>{% endif %}
+<div class="scroll" style="margin-top:16px"><table>
+  <thead><tr><th>Ưu đãi</th><th>Kênh</th><th>Loại · giá trị</th><th>Hết hạn</th><th>Trạng thái</th></tr></thead>
+  <tbody>
+  {% for p in rows %}
+  <tr>
+    <td><b>{{ p.title }}</b>{% if !p.code.is_empty() %}<br><span class="mono">{{ p.code }}</span>{% endif %}{% if p.new_customer_only %}<br><span class="badge b-promo">Người mới</span>{% endif %}</td>
+    <td>{{ p.provider }}<br><span class="small muted">{{ p.method }}</span></td>
+    <td class="small">{{ p.kind }} · <span class="num">{{ p.value }}</span></td>
+    <td class="small">{% if p.expired %}<span class="badge b-warn">Đã hết hạn</span>{% else %}{{ p.ends_at }}{% endif %}</td>
+    <td><form method="post" action="/admin/promos/{{ p.id }}" class="inline-form"><input type="hidden" name="csrf" value="{{ nav.csrf }}">
+      <select class="inp sm" name="status" aria-label="Trạng thái">
+        <option value="ACTIVE" {% if p.status == "ACTIVE" %}selected{% endif %}>Đang chạy</option>
+        <option value="UNDER_REVIEW" {% if p.status == "UNDER_REVIEW" %}selected{% endif %}>Đang xác minh</option>
+        <option value="EXPIRED" {% if p.status == "EXPIRED" %}selected{% endif %}>Kết thúc</option>
+      </select><button class="wc-btn wc-btn--secondary wc-btn--sm">Lưu</button></form></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2 style="margin-top:28px">Thêm ưu đãi</h2>
+<form class="panel form-grid" method="post" action="/admin/promos" style="margin-top:8px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+  <div class="field span2"><label class="lb" for="product_id">Kênh áp dụng</label><select class="inp" id="product_id" name="product_id">{% for o in products %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field span2"><label class="lb" for="title">Tiêu đề</label><input class="inp" id="title" name="title" required placeholder="Miễn phí lần chuyển đầu tiên"></div>
+  <div class="field"><label class="lb" for="kind">Loại</label><select class="inp" id="kind" name="kind">{% for o in kinds %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="value">Giá trị</label><input class="inp num" id="value" name="value" value="0"></div>
+  <div class="field"><label class="lb" for="code">Mã (nếu có)</label><input class="inp mono" id="code" name="code"></div>
+  <div class="field"><label class="lb" for="ends_on">Ngày kết thúc</label><input class="inp" id="ends_on" name="ends_on" type="date" required></div>
+  <div class="field"><label class="lb" for="min_amount">Áp dụng từ số tiền</label><input class="inp num" id="min_amount" name="min_amount" value="0"></div>
+  <div class="field"><label class="lb" for="max_amount">Đến số tiền (trống = không giới hạn)</label><input class="inp num" id="max_amount" name="max_amount"></div>
+  <div class="field span2"><label class="lb" for="terms">Điều kiện</label><textarea class="inp" id="terms" name="terms" rows="2"></textarea></div>
+  <div class="field span2"><label class="lb" for="source_url">Nguồn</label><input class="inp" id="source_url" name="source_url" type="url"></div>
+  <label class="ck"><input type="checkbox" class="sw-t" name="new_customer_only" checked>Chỉ cho người dùng mới</label>
+  <div class="span2"><button class="wc-btn wc-btn--primary" type="submit">Thêm ưu đãi</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ g.title }} — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap prose">
+  <p class="small"><a href="/huong-dan">← Hướng dẫn</a></p>
+  <h1 style="margin-top:4px">{{ g.title }}</h1>
+  <p class="small muted" style="margin-top:6px">{{ g.country }}{% if !g.provider.is_empty() %} · {{ g.provider }}{% endif %} · cập nhật {{ g.reviewed }}</p>
+  {% if g.outdated %}<div class="alert a-warn" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>Bài này đã hơn 6 tháng chưa được rà soát, có thể đã cũ.</span></div>{% endif %}
+  <div class="md">{{ body_html|safe }}</div>
+</div></section>
+{% endblock %}

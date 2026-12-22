@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Ưu đãi chuyển tiền — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <h1>Ưu đãi đang chạy</h1>
+  <p class="muted" style="margin-top:6px">Ưu đãi của các kênh có giấy phép. Bật "Áp dụng ưu đãi người mới" ở trang so sánh để tính vào số tiền thực nhận.</p>
+  <div class="inline" style="margin-top:12px">
+    <a class="chip-link{% if !filter_new %} on{% endif %}" href="/uu-dai">Tất cả</a>
+    <a class="chip-link{% if filter_new %} on{% endif %}" href="/uu-dai?moi=1">Dành cho người mới</a>
+  </div>
+  {% if thanks %}<div class="alert a-info" style="margin-top:12px"><svg class="icon"><use href="#i-check"/></svg><span>Cảm ơn phản hồi của bạn.</span></div>{% endif %}
+  <div class="results" style="margin-top:16px">
+  {% for p in rows %}
+    <article class="card">
+      <div class="ctop"><div class="badges">
+        {% if p.new_customer_only %}<span class="badge b-promo">Người mới</span>{% endif %}
+        {% if p.under_review %}<span class="badge b-warn"><svg class="icon"><use href="#i-alert"/></svg>Đang xác minh</span>{% endif %}
+      </div><span class="small muted">Hết hạn {{ p.ends }}</span></div>
+      <div><h3>{{ p.title }}</h3><p class="small muted"><a href="/nha-cung-cap/{{ p.provider_slug }}">{{ p.provider }}</a> · {{ p.method }}</p></div>
+      <p><b>{{ p.benefit }}</b></p>
+      {% if !p.code.is_empty() %}<div class="inline"><span class="code-box mono">{{ p.code }}</span><button class="wc-btn wc-btn--secondary wc-btn--sm copy" type="button" data-code="{{ p.code }}">Sao chép mã</button></div>{% endif %}
+      {% if !p.terms.is_empty() %}<p class="small muted">{{ p.terms }}</p>{% endif %}
+      <div class="cact">
+        <form method="post" action="/uu-dai/{{ p.id }}/phan-hoi" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}">
+          <button class="wc-btn wc-btn--ghost wc-btn--sm" name="works" value="yes">Mã dùng được</button>
+          <button class="wc-btn wc-btn--ghost wc-btn--sm" name="works" value="no">Không dùng được</button></form>
+        {% if !p.source_url.is_empty() %}<a class="wc-btn wc-btn--secondary wc-btn--sm" href="{{ p.source_url }}" target="_blank" rel="noopener">Nguồn<svg class="icon"><use href="#i-out"/></svg></a>{% endif %}
+      </div>
+    </article>
+  {% endfor %}
+  {% if rows.is_empty() %}<div class="empty">Hiện chưa có ưu đãi nào.</div>{% endif %}
+  </div>
+</div></section>
+{% endblock %}
+{% block scripts %}
+<script>
+{
+  document.querySelectorAll(".copy").forEach(b => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.dataset.code); b.textContent = "Đã sao chép"; } catch (e) { b.textContent = b.dataset.code; }
+  }));
+}
+</script>
+{% endblock %}

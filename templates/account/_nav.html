@@ -1,0 +1,6 @@
+<nav class="tabs" aria-label="Tài khoản">
+  <a href="/tai-khoan" {% if tab == "overview" %}aria-current="page"{% endif %}>Tổng quan</a>
+  <a href="/tai-khoan/canh-bao" {% if tab == "alerts" %}aria-current="page"{% endif %}>Cảnh báo</a>
+  <a href="/tai-khoan/nhac-nho" {% if tab == "reminders" %}aria-current="page"{% endif %}>Nhắc gửi</a>
+  <a href="/tai-khoan/nguoi-nhan" {% if tab == "links" %}aria-current="page"{% endif %}>Link cho người nhận</a>
+</nav>

@@ -1,0 +1,13 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<h1>Nhật ký kiểm toán</h1>
+<p class="small muted" style="margin-top:4px">300 thao tác ghi gần nhất (FR-ADM-004).</p>
+<div class="scroll" style="margin-top:16px"><table>
+  <thead><tr><th>Thời điểm</th><th>Người thực hiện</th><th>Thao tác</th><th>Đối tượng</th><th>Dữ liệu</th></tr></thead>
+  <tbody>
+  {% for a in rows %}
+  <tr><td class="small">{{ a.at }}</td><td class="small">{{ a.actor }}</td><td class="mono">{{ a.action }}</td><td class="small">{{ a.entity }}<br><span class="mono muted">{{ a.entity_id }}</span></td><td class="mono small wrapcode">{{ a.after }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

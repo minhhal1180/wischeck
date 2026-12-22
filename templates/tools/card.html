@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Phiếu gửi người nhà — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <p class="small"><a href="/c/{{ id }}">← Quay lại so sánh</a></p>
+  <h1 style="margin-top:4px">Phiếu gửi người nhà</h1>
+  <p class="muted" style="margin-top:6px">Gửi ảnh này qua Zalo hoặc Messenger để người nhà biết số tiền và thời gian dự kiến về.</p>
+  <div class="card-layout">
+    <img class="card-img" src="{{ img_url }}" alt="Phiếu so sánh: {{ d.recipient_label }} nhận {{ d.receive }} qua {{ d.provider }}" width="540" height="675">
+    <div>
+      <form class="panel" method="get" action="/c/{{ id }}/phieu">
+        <input type="hidden" name="product" value="{{ product }}">
+        <div class="field"><label class="lb" for="label">Tên gọi người nhận (không bắt buộc)</label><input class="inp" id="label" name="label" maxlength="30" value="{{ label }}" placeholder="Ví dụ: Mẹ"></div>
+        <button class="wc-btn wc-btn--secondary" type="submit">Cập nhật phiếu</button>
+      </form>
+      <div class="panel" style="margin-top:12px;display:grid;gap:8px">
+        <button class="wc-btn wc-btn--primary wc-btn--lg full" type="button" id="share" data-src="{{ img_url }}"><svg class="icon"><use href="#i-share"/></svg>Chia sẻ ảnh</button>
+        <a class="wc-btn wc-btn--secondary full" href="{{ img_url }}" download="phieu-wischeck.png">Tải ảnh về máy</a>
+        <p class="cap" id="share-msg">Phiếu không chứa thông tin cá nhân nào ngoài tên gọi bạn tự nhập.</p>
+      </div>
+    </div>
+  </div>
+</div></section>
+{% endblock %}
+{% block scripts %}
+<script>
+{
+  const btn = document.getElementById("share");
+  const msg = document.getElementById("share-msg");
+  btn.addEventListener("click", async () => {
+    try {
+      const blob = await (await fetch(btn.dataset.src)).blob();
+      const file = new File([blob], "phieu-wischeck.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Phiếu so sánh chuyển tiền" });
+      } else {
+        msg.textContent = "Trình duyệt này chưa hỗ trợ chia sẻ ảnh trực tiếp. Hãy bấm “Tải ảnh về máy” rồi gửi qua Zalo.";
+      }
+    } catch (e) {
+      if (e.name !== "AbortError") msg.textContent = "Không chia sẻ được. Hãy tải ảnh về máy.";
+    }
+  });
+}
+</script>
+{% endblock %}

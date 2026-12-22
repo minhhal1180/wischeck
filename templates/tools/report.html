@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Báo sai giá — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap narrow">
+  <h1>Báo sai giá</h1>
+  <p class="muted" style="margin-top:6px">{{ product_name }}</p>
+  {% if done %}
+  <div class="alert a-info" style="margin-top:16px"><svg class="icon"><use href="#i-check"/></svg><span>Cảm ơn bạn. Đội vận hành sẽ kiểm tra lại số liệu của kênh này.</span></div>
+  <p style="margin-top:16px"><a class="wc-btn wc-btn--secondary" href="/">Về trang so sánh</a></p>
+  {% else %}
+  {% if let Some(e) = error %}<div class="alert a-err" style="margin-top:16px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}
+  <form class="panel" method="post" action="/bao-sai-gia" style="margin-top:16px">
+    <input type="hidden" name="csrf" value="{{ nav.csrf }}"><input type="hidden" name="product" value="{{ product }}"><input type="hidden" name="cid" value="{{ cid }}">
+    <div class="field"><label class="lb" for="reason">Bạn thấy điều gì khác?</label><select class="inp" id="reason" name="reason">{% for o in reasons %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="lb" for="observed_rate">Tỷ giá bạn thấy trên app (nếu có)</label><input class="inp num" id="observed_rate" name="observed_rate" inputmode="decimal" placeholder="Ví dụ: 160,50"></div>
+    <div class="field"><label class="lb" for="observed_fee">Phí bạn thấy trên app (nếu có)</label><input class="inp num" id="observed_fee" name="observed_fee" inputmode="decimal"></div>
+    <div class="field"><label class="lb" for="note">Ghi chú</label><textarea class="inp" id="note" name="note" rows="3" maxlength="500"></textarea></div>
+    <button class="wc-btn wc-btn--primary wc-btn--lg full" type="submit">Gửi báo cáo</button>
+  </form>
+  <p class="cap" style="margin-top:8px">Không cần đăng nhập. Chúng tôi không lưu thông tin cá nhân của người báo cáo.</p>
+  {% endif %}
+</div></section>
+{% endblock %}

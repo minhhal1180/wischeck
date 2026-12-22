@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Chia luồng khoản lớn — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <p class="small"><a href="/cong-cu">← Công cụ</a></p>
+  <h1 style="margin-top:4px">Chia luồng khoản tiền lớn</h1>
+  <p class="muted" style="margin-top:6px">So sánh gửi 1 lần với chia thành 2–3 giao dịch qua các kênh khác nhau, có tính hạn mức và phí từng kênh.</p>
+  <form class="panel inline-form" method="get" action="/cong-cu/chia-luong" style="margin-top:16px">
+    <div class="field" style="min-width:260px"><label class="lb" for="amount">Số tiền cần gửi</label><div class="money"><input id="amount" name="amount" inputmode="decimal" value="{{ amount }}"><span>JPY</span></div></div>
+    <button class="wc-btn wc-btn--primary wc-btn--lg" type="submit">Tính phương án</button>
+  </form>
+  {% if let Some(e) = error %}<div class="alert a-err" style="margin-top:16px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}
+  {% if let Some(s) = suggest %}<div class="alert a-info" style="margin-top:16px"><svg class="icon"><use href="#i-info"/></svg><span>{{ s }}</span></div>{% endif %}
+  {% if single_missing && !plans.is_empty() %}<div class="alert a-warn" style="margin-top:16px"><svg class="icon"><use href="#i-alert"/></svg><span>Không kênh nào nhận được cả khoản trong một lần (vượt hạn mức), nên bắt buộc phải chia.</span></div>{% endif %}
+  <div class="results" style="margin-top:16px">
+    {% for p in plans %}
+    <article class="card{% if p.best %} best{% endif %}">
+      <div class="ctop"><h3>{{ p.title }}</h3>{% if p.best %}<span class="badge b-best"><svg class="icon"><use href="#i-trophy"/></svg>Nhận nhiều nhất</span>{% endif %}</div>
+      <p class="recv">{{ p.total }}</p>
+      <p class="small {% if p.best %}good{% else %}muted{% endif %}">{{ p.gain }}</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Kênh</th><th class="r">Số tiền</th><th class="r">Người nhà nhận</th></tr></thead>
+        <tbody>{% for x in p.parts %}<tr><td>{{ x.provider }}</td><td class="r">{{ x.amount }}</td><td class="r"><b>{{ x.receive }}</b></td></tr>{% endfor %}</tbody>
+      </table></div>
+    </article>
+    {% endfor %}
+  </div>
+  {% if !plans.is_empty() %}
+  <p class="cap" style="margin-top:12px">{{ computation }} · Thuật toán: quy hoạch động trên lưới tối đa 400 bước, tối đa 3 phần. Không chia nhỏ giao dịch nhằm né quy định báo cáo.</p>
+  {% endif %}
+</div></section>
+{% endblock %}

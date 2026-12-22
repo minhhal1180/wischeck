@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Phương pháp tính — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap prose">
+  <h1>Wischeck tính "thực nhận" như thế nào?</h1>
+  <p class="lead">Mọi kênh được so trên cùng một số tiền bạn bỏ ra, và xếp hạng theo số tiền Việt về tới tay người nhận, không theo phí ghi trên app.</p>
+
+  <h2>1. Các con số</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Ký hiệu</th><th>Ý nghĩa</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">A</td><td>Tổng số ngoại tệ bạn bỏ ra (đã gồm phí)</td></tr>
+      <tr><td class="mono">F</td><td>Phí chuyển phía gửi (có kênh trừ vào tiền gửi, có kênh cộng thêm)</td></tr>
+      <tr><td class="mono">C</td><td>Số ngoại tệ thực sự được đổi sang VND</td></tr>
+      <tr><td class="mono">R</td><td>Tỷ giá kênh áp dụng</td></tr>
+      <tr><td class="mono">M</td><td>Tỷ giá thị trường (trung bình giá mua và bán liên ngân hàng)</td></tr>
+      <tr><td class="mono">V</td><td>Số VND người nhà nhận: <span class="mono">V = C × R − phí phía nhận</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>2. Phí ẩn là gì?</h2>
+  <p>Nếu đổi theo tỷ giá thị trường, người nhà sẽ nhận <span class="mono">A × M</span>. Chênh lệch so với số thực nhận là <b>tổng chi phí thực</b>, gồm hai phần:</p>
+  <ul>
+    <li><b>Phí niêm yết</b> quy ra VND: <span class="mono">(A − C) × M</span>, cộng phí phía nhận nếu có.</li>
+    <li><b>Phí ẩn qua tỷ giá</b>: <span class="mono">C × (M − R)</span>. App không ghi khoản này nhưng người nhà nhận ít tiền hơn.</li>
+  </ul>
+  <div class="alert a-info"><svg class="icon"><use href="#i-info"/></svg><span>Ví dụ với tỷ giá thị trường 172,00: app "phí 0 đ" nhưng áp tỷ giá 169,42 (thấp hơn 1,5%) thì với 100.000 ¥ người nhà mất khoảng 258.000 đ so với tỷ giá thị trường.</span></div>
+
+  <h2>3. Thứ hạng và độ tin cậy dữ liệu</h2>
+  <ul>
+    <li>Chỉ niêm yết kênh có giấy phép được kiểm chứng ở nước gửi.</li>
+    <li>Vị trí tài trợ (nếu có) không bao giờ làm thay đổi thứ hạng.</li>
+    <li>Dữ liệu nhập tay quá 72 giờ được gắn nhãn "Có thể chưa cập nhật"; quá 7 ngày thì bị loại khỏi xếp hạng.</li>
+    <li>Tỷ giá thị trường lấy từ nguồn tham chiếu miễn phí, cập nhật mỗi giờ; nếu quá 36 giờ chưa cập nhật thì tạm ẩn phần phí ẩn.</li>
+    <li>Thời điểm tiền về là ước tính theo giờ chốt, cuối tuần và ngày lễ ở cả hai nước.</li>
+  </ul>
+
+  <h2>4. Giới hạn</h2>
+  <p>Đây là dự án học thuật. Số liệu là ước tính; số tiền cuối cùng do nhà cung cấp hiển thị lúc bạn xác nhận giao dịch. Nếu thấy sai, hãy dùng nút "Báo sai giá" trên mỗi kết quả.</p>
+</div></section>
+{% endblock %}

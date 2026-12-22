@@ -1,0 +1,16 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<h1>Danh sách tổ chức được cấp phép</h1>
+<p class="small muted" style="margin-top:4px">Dùng cho trang Kiểm tra kênh (FR-SCM-002). Nhập từ danh sách công bố của cơ quan quản lý.</p>
+{% if let Some(m) = message %}<div class="alert a-info" style="margin-top:12px"><svg class="icon"><use href="#i-info"/></svg><span>{{ m }}</span></div>{% endif %}
+<form class="panel" method="post" action="/admin/licensed" style="margin-top:16px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+  <div class="field"><label class="lb" for="csv">Mỗi dòng: <span class="mono">Tên tổ chức,NƯỚC,Cơ quan cấp,Số đăng ký,URL nguồn</span></label>
+    <textarea class="inp mono" id="csv" name="csv" rows="5"></textarea></div>
+  <button class="wc-btn wc-btn--primary" type="submit">Thêm</button>
+</form>
+<div class="scroll" style="margin-top:16px"><table>
+  <thead><tr><th>Tổ chức</th><th>Nước</th><th>Cơ quan cấp</th><th>Số đăng ký</th></tr></thead>
+  <tbody>{% for (name, country, regulator, no) in rows %}<tr><td>{{ name }}</td><td>{{ country }}</td><td class="small">{{ regulator }}</td><td class="mono">{{ no }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

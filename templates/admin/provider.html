@@ -1,0 +1,53 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<p class="small"><a href="/admin/providers">← Nhà cung cấp</a></p>
+<h1 style="margin-top:4px">{{ p.name }} <span class="mono muted">{{ p.slug }}</span></h1>
+{% if saved %}<div class="alert a-info" style="margin-top:12px"><svg class="icon"><use href="#i-check"/></svg><span>Đã lưu.</span></div>{% endif %}
+
+<form class="panel form-grid" method="post" action="/admin/providers/{{ p.id }}" style="margin-top:16px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+  <div class="field"><label class="lb" for="name">Tên hiển thị</label><input class="inp" id="name" name="name" value="{{ p.name }}" required></div>
+  <div class="field"><label class="lb" for="legal_name">Tên pháp nhân</label><input class="inp" id="legal_name" name="legal_name" value="{{ p.legal_name }}"></div>
+  <div class="field"><label class="lb" for="website_url">Website</label><input class="inp" id="website_url" name="website_url" value="{{ p.website_url }}"></div>
+  <div class="field"><label class="lb" for="status">Trạng thái</label><select class="inp" id="status" name="status">{% for o in statuses %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field span2"><label class="lb" for="vi_support">Hỗ trợ tiếng Việt</label><input class="inp" id="vi_support" name="vi_support" value="{{ p.vi_support }}"></div>
+  <div><button class="wc-btn wc-btn--primary" type="submit">Lưu</button></div>
+</form>
+
+<h2 style="margin-top:28px">Giấy phép</h2>
+<div class="scroll" style="margin-top:8px"><table>
+  <thead><tr><th>Nước</th><th>Cơ quan cấp</th><th>Số đăng ký</th><th>Kiểm tra lần cuối</th><th>Trạng thái</th></tr></thead>
+  <tbody>
+  {% for l in licenses %}
+  <tr>
+    <td>{{ l.country }}</td><td>{{ l.regulator }}<br><span class="small muted">{{ l.license_type }}</span>{% if !l.source_url.is_empty() %}<br><a class="small" href="{{ l.source_url }}" target="_blank" rel="noopener">Nguồn</a>{% endif %}</td>
+    <td class="mono">{{ l.license_no }}</td><td class="small">{{ l.verified_at }}</td>
+    <td><form method="post" action="/admin/licenses/{{ l.id }}" class="inline-form"><input type="hidden" name="csrf" value="{{ nav.csrf }}">
+      <select class="inp sm" name="status" aria-label="Trạng thái">{% for o in l.statuses %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>
+      <button class="wc-btn wc-btn--secondary wc-btn--sm">Cập nhật</button></form></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<form class="panel form-grid" method="post" action="/admin/providers/{{ p.id }}/licenses" style="margin-top:12px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+  <div class="field"><label class="lb" for="country">Nước (2 ký tự)</label><input class="inp" id="country" name="country" maxlength="2" value="JP" required></div>
+  <div class="field"><label class="lb" for="regulator">Cơ quan cấp</label><input class="inp" id="regulator" name="regulator" required></div>
+  <div class="field"><label class="lb" for="license_type">Loại giấy phép</label><input class="inp" id="license_type" name="license_type"></div>
+  <div class="field"><label class="lb" for="license_no">Số đăng ký</label><input class="inp" id="license_no" name="license_no" required></div>
+  <div class="field"><label class="lb" for="lstatus">Trạng thái</label><select class="inp" id="lstatus" name="status">{% for o in new_license_statuses %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="lb" for="source_url">Link tra cứu</label><input class="inp" id="source_url" name="source_url" type="url"></div>
+  <div><button class="wc-btn wc-btn--primary" type="submit">Thêm giấy phép</button></div>
+</form>
+
+<h2 style="margin-top:28px">Sản phẩm</h2>
+<div class="scroll" style="margin-top:8px"><table>
+  <thead><tr><th>Hành lang</th><th>Nộp → nhận</th><th>Cách thu phí</th><th>Trạng thái</th></tr></thead>
+  <tbody>
+  {% for x in products %}
+  <tr><td class="mono"><a href="/admin/products/{{ x.id }}">{{ x.corridor }}</a></td><td><a href="/admin/products/{{ x.id }}">{{ x.method }}</a></td><td class="small">{{ x.fee_mode }}</td><td class="small">{{ x.status }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p style="margin-top:12px"><a class="wc-btn wc-btn--secondary" href="/admin/products/new?provider={{ p.id }}">Thêm sản phẩm</a></p>
+{% endblock %}

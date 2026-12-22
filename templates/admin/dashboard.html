@@ -1,0 +1,44 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<div class="ctop"><h1>Tổng quan</h1>{% if nav.demo %}<form method="post" action="/admin/demo"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--secondary wc-btn--sm" title="Đẩy tỷ giá vượt ngưỡng cảnh báo để trình diễn">Chạy kịch bản demo</button></form>{% endif %}</div>
+<p class="small muted num" style="margin-top:4px">{{ mid_line }}</p>
+<div class="stats">
+  {% for (label, value) in stats %}<div class="stat"><span class="small muted">{{ label }}</span><b class="num">{{ value }}</b></div>{% endfor %}
+</div>
+
+{% if !quarantined.is_empty() %}
+<h2 style="margin-top:28px">Tỷ giá chờ duyệt</h2>
+<p class="small muted">Lệch hơn 5% so với tỷ giá thị trường (BR-19). Người nhập không được tự duyệt.</p>
+<div class="scroll" style="margin-top:8px"><table>
+  <thead><tr><th>Kênh</th><th class="r">Tỷ giá</th><th class="r">Lệch thị trường</th><th>Người nhập</th><th></th></tr></thead>
+  <tbody>
+  {% for q in quarantined %}
+  <tr>
+    <td><a href="/admin/products/{{ q.product_id }}">{{ q.provider }}</a><br><span class="small muted">{{ q.method }}</span></td>
+    <td class="r num">{{ q.rate }}</td><td class="r num">{{ q.deviation }}</td><td class="small">{{ q.created_by }}</td>
+    <td class="r">
+      {% if q.can_approve %}
+      <form method="post" action="/admin/rates/{{ q.id }}/approve" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--primary wc-btn--sm">Duyệt</button></form>
+      {% endif %}
+      <form method="post" action="/admin/rates/{{ q.id }}/reject" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--neutral wc-btn--sm">Từ chối</button></form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+<h2 style="margin-top:28px">Độ tươi dữ liệu</h2>
+<div class="scroll" style="margin-top:8px"><table>
+  <thead><tr><th>Kênh</th><th class="r">Tỷ giá</th><th>Nguồn</th><th>Cập nhật</th></tr></thead>
+  <tbody>
+  {% for f in fresh %}
+  <tr>
+    <td><a href="/admin/products/{{ f.product_id }}">{{ f.provider }}</a><br><span class="small muted">{{ f.method }}</span></td>
+    <td class="r num">{{ f.rate }}</td><td class="small">{{ f.source }}</td>
+    <td>{% if f.stale %}<span class="badge b-warn">{{ f.age }}</span>{% else %}<span class="small">{{ f.age }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

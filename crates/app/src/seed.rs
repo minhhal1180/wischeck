@@ -53,6 +53,7 @@ struct DemoProduct {
 
 /// Tạo dữ liệu mẫu nếu CSDL còn trống. Trả `false` nếu đã có dữ liệu.
 pub async fn run(st: &AppState) -> anyhow::Result<bool> {
+    seed_content(st).await?;
     let existing: (i64,) = sqlx::query_as("select count(*) from providers")
         .fetch_one(&st.pool)
         .await?;
@@ -294,4 +295,90 @@ pub async fn run(st: &AppState) -> anyhow::Result<bool> {
         db::refresh_daily(pool).await?;
     }
     Ok(true)
+}
+
+const GUIDE_RESIDENCE_CARD: &str = r#"Hướng dẫn tham khảo, cập nhật theo kinh nghiệm chung. Mỗi ứng dụng có thể yêu cầu khác nhau, hãy làm theo hướng dẫn trên ứng dụng.
+
+## Cần chuẩn bị
+
+- **Thẻ ngoại kiều (在留カード)** còn hạn. Nếu đã đổi địa chỉ, mặt sau thẻ phải có địa chỉ mới.
+- **Mã số cá nhân My Number (マイナンバー)**: theo quy định của Nhật về chuyển tiền ra nước ngoài, nhà cung cấp thường yêu cầu khai báo My Number.
+- Điện thoại có camera, nơi đủ sáng.
+
+## Các bước chụp
+
+1. Đặt thẻ trên nền tối, phẳng. Chụp **mặt trước** sao cho thấy đủ 4 góc thẻ.
+2. Chụp **mặt sau**, kể cả khi mặt sau trống.
+3. Nếu ứng dụng yêu cầu, nghiêng thẻ để camera thấy **độ dày** của thẻ.
+4. Chụp **ảnh khuôn mặt (selfie)** theo khung trên màn hình. Không đeo khẩu trang, kính râm.
+
+## Lỗi thường gặp khiến hồ sơ bị trả lại
+
+- Ảnh bị **lóa đèn** che mất chữ hoặc ảnh chân dung trên thẻ.
+- **Mất góc** thẻ hoặc ảnh bị mờ.
+- **Tên khai báo không khớp** thứ tự họ tên in trên thẻ (ví dụ thẻ in `NGUYEN VAN A`).
+- Địa chỉ khai báo khác địa chỉ trên thẻ.
+
+## Mẹo
+
+- Khai tên đúng y như trên thẻ, kể cả khoảng trắng.
+- Hồ sơ thường được duyệt trong 1–2 ngày làm việc; nếu bị trả lại, đọc kỹ lý do trước khi chụp lại.
+"#;
+
+const GUIDE_INFORMAL: &str = r#"Hướng dẫn tham khảo về rủi ro khi chuyển tiền qua người trung gian không có giấy phép ("chuyển tay", "chuyển tay ba").
+
+## Chuyển tiền "tay ba" là gì?
+
+Bạn đưa tiền cho một cá nhân hoặc nhóm ở nước ngoài (thường quảng cáo trên mạng xã hội với tỷ giá cao), rồi người khác chuyển VND cho người nhà bạn từ một tài khoản ở Việt Nam.
+
+## Rủi ro
+
+- **Không có giấy phép**: ở Nhật, kinh doanh chuyển tiền phải đăng ký với cơ quan quản lý. Dùng kênh không phép có thể khiến bạn liên quan tới vi phạm pháp luật.
+- **Mất tiền không đòi được**: không có cơ quan nào giải quyết khiếu nại.
+- **Tài khoản người nhà ở Việt Nam có thể bị phong tỏa** nếu tiền chuyển vào có nguồn gốc bất hợp pháp.
+
+## Dấu hiệu cần cảnh giác
+
+- Tỷ giá **cao hơn hẳn** ngân hàng và các ứng dụng có giấy phép.
+- Yêu cầu chuyển tiền vào **tài khoản cá nhân**.
+- Hối thúc "chỉ hôm nay", "còn ít suất".
+
+## Nên làm gì?
+
+- Dùng trang **Kiểm tra kênh** của Wischeck để đối chiếu tên với danh sách tổ chức được cấp phép.
+- So sánh chi phí thật trên trang **So sánh** — nhiều ứng dụng có giấy phép đã rất rẻ.
+"#;
+
+/// Nội dung mẫu: hướng dẫn eKYC (F09) và danh sách tổ chức được cấp phép (minh họa).
+pub async fn seed_content(st: &AppState) -> anyhow::Result<()> {
+    let (n,): (i64,) = sqlx::query_as("select count(*) from guides")
+        .fetch_one(&st.pool)
+        .await?;
+    if n == 0 {
+        for (slug, title, summary, country, body) in [
+            ("chup-the-ngoai-kieu-ekyc", "Chụp thẻ ngoại kiều khi xác minh danh tính (eKYC)", "Chuẩn bị giấy tờ, các bước chụp và lỗi thường gặp khi mở tài khoản chuyển tiền ở Nhật.", "JP", GUIDE_RESIDENCE_CARD),
+            ("chuyen-tien-tay-ba-rui-ro", "Chuyển tiền \"tay ba\": rủi ro và cách nhận biết", "Vì sao kênh không có giấy phép có thể khiến bạn mất tiền hoặc tài khoản người nhà bị phong tỏa.", "VN", GUIDE_INFORMAL),
+        ] {
+            sqlx::query("insert into guides (slug, title, summary, country, body_md) values ($1, $2, $3, $4, $5) on conflict (slug) do nothing")
+                .bind(slug)
+                .bind(title)
+                .bind(summary)
+                .bind(country)
+                .bind(body)
+                .execute(&st.pool)
+                .await?;
+        }
+    }
+    let (n,): (i64,) = sqlx::query_as("select count(*) from licensed_entities")
+        .fetch_one(&st.pool)
+        .await?;
+    if n == 0 {
+        let name = "Ví dụ Remittance Co., Ltd. (dữ liệu minh họa)";
+        sqlx::query("insert into licensed_entities (name, name_normalized, country, regulator, license_no) values ($1, $2, 'JP', 'Kanto Local Finance Bureau (ví dụ minh họa)', 'Kanto-9999 (minh họa)')")
+            .bind(name)
+            .bind(crate::content::normalize_name(name))
+            .execute(&st.pool)
+            .await?;
+    }
+    Ok(())
 }

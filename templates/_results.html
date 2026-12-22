@@ -44,9 +44,10 @@
   <details class="more"><summary>Cách nộp tiền mặt</summary><p class="small">{{ ci }}</p></details>
   {% endif %}
   <div class="cact">
-    <a class="wc-btn wc-btn--secondary" href="/nha-cung-cap/{{ c.provider_slug }}">Chi tiết</a>
+    <a class="wc-btn wc-btn--secondary" href="/c/{{ view.comparison_id }}/phieu?product={{ c.product_id }}"><svg class="icon"><use href="#i-share"/></svg>Gửi người nhà</a>
     <a class="wc-btn wc-btn--primary" href="{{ c.out_url }}" rel="nofollow noopener" target="_blank">Gửi với {{ c.provider_name }}<svg class="icon"><use href="#i-out"/></svg></a>
   </div>
+  <p class="card-links small"><a href="/nha-cung-cap/{{ c.provider_slug }}">Hồ sơ &amp; giấy phép</a> · <a href="/bao-sai-gia?product={{ c.product_id }}&amp;cid={{ view.comparison_id }}" rel="nofollow">Báo sai giá</a></p>
   {% endif %}
 </article>
 {% endfor %}

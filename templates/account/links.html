@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Link cho người nhận — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <h1>Link theo dõi cho người nhận</h1>
+  {% let tab = "links" %}{% include "account/_nav.html" %}
+  <p class="muted" style="margin-top:12px">Gửi link qua Zalo để người nhà tự xem khi nào tiền dự kiến về, thay vì gọi hỏi nhiều lần.</p>
+  {% if let Some(e) = error %}<div class="alert a-err" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}
+  {% if let Some(url) = created_url %}
+  <div class="alert a-info" style="margin-top:12px;display:grid;gap:8px"><b>Đã tạo link. Link chỉ hiện một lần, hãy sao chép ngay:</b>
+    <div class="inline"><input class="inp mono" id="new-link" value="{{ url }}" readonly style="min-width:280px;flex:1"><button class="wc-btn wc-btn--primary" type="button" id="copy">Sao chép</button></div></div>
+  {% endif %}
+  <div class="results" style="margin-top:16px">
+  {% for l in rows %}
+    <article class="card{% if !l.live %} off{% endif %}">
+      <div class="ctop"><div><h3>{{ l.title }}</h3><p class="small muted">{{ l.submitted }} · {{ l.expires }}</p></div><span class="badge b-speed">{{ l.status }}</span></div>
+      {% if l.live %}<form method="post" action="/tai-khoan/nguoi-nhan/{{ l.id }}/thu-hoi" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--ghost wc-btn--sm">Thu hồi link</button></form>{% endif %}
+    </article>
+  {% endfor %}
+  {% if rows.is_empty() %}<div class="empty">Bạn chưa tạo link nào.</div>{% endif %}
+  </div>
+  <h2 style="margin-top:28px">Tạo link mới</h2>
+  <form class="panel form-grid" method="post" action="/tai-khoan/nguoi-nhan" style="margin-top:8px">
+    <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+    <div class="field span2"><label class="lb" for="product_id">Bạn đã gửi qua kênh nào?</label><select class="inp" id="product_id" name="product_id">{% for o in products %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="lb" for="submitted_at">Thời điểm gửi (giờ nơi bạn sống)</label><input class="inp" id="submitted_at" name="submitted_at" type="datetime-local" value="{{ now_local }}"></div>
+    <div class="field"><label class="lb" for="recipient_label">Tên gọi người nhận</label><input class="inp" id="recipient_label" name="recipient_label" maxlength="30" placeholder="Ví dụ: Mẹ"></div>
+    <div class="field"><label class="lb" for="expected_vnd">Số tiền dự kiến nhận (không bắt buộc)</label><div class="money"><input id="expected_vnd" name="expected_vnd" inputmode="decimal"><span>VND</span></div></div>
+    <div class="field"><label class="lb" for="ttl_days">Link hết hạn sau (ngày)</label><input class="inp num" id="ttl_days" name="ttl_days" type="number" min="1" max="30" value="7"></div>
+    <label class="ck span2"><input type="checkbox" class="sw-t" name="show_amount">Hiện số tiền cho người nhận</label>
+    <div class="span2"><button class="wc-btn wc-btn--primary" type="submit">Tạo link</button></div>
+  </form>
+  <p class="cap" style="margin-top:8px">Trang của người nhận chỉ hiện tên gọi, kênh và thời gian dự kiến; không có thông tin cá nhân khác.</p>
+</div></section>
+{% endblock %}
+{% block scripts %}
+<script>
+{
+  const b = document.getElementById("copy"), i = document.getElementById("new-link");
+  if (b && i) b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(i.value); b.textContent = "Đã sao chép"; } catch (e) { i.select(); }
+  });
+}
+</script>
+{% endblock %}

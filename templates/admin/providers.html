@@ -1,0 +1,29 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<h1>Nhà cung cấp</h1>
+{% if let Some(e) = error %}<div class="alert a-err" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}
+<div class="scroll" style="margin-top:16px"><table>
+  <thead><tr><th>Tên</th><th>Slug</th><th class="r">Sản phẩm</th><th>Giấy phép</th><th>Trạng thái</th></tr></thead>
+  <tbody>
+  {% for p in rows %}
+  <tr>
+    <td><a href="/admin/providers/{{ p.id }}">{{ p.name }}</a></td><td class="mono">{{ p.slug }}</td><td class="r num">{{ p.products }}</td>
+    <td>{% if p.licensed %}<span class="badge b-ok">Đã kiểm chứng</span>{% else %}<span class="badge b-warn">Chưa có — bị ẩn</span>{% endif %}</td>
+    <td class="small">{{ p.status }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2 style="margin-top:28px">Thêm nhà cung cấp</h2>
+<form class="panel form-grid" method="post" action="/admin/providers" style="margin-top:8px">
+  <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+  <div class="field"><label class="lb" for="slug">Slug (chữ thường, số, gạch ngang)</label><input class="inp mono" id="slug" name="slug" required pattern="[a-z0-9-]+"></div>
+  <div class="field"><label class="lb" for="name">Tên hiển thị</label><input class="inp" id="name" name="name" required></div>
+  <div class="field"><label class="lb" for="legal_name">Tên pháp nhân</label><input class="inp" id="legal_name" name="legal_name"></div>
+  <div class="field"><label class="lb" for="website_url">Website</label><input class="inp" id="website_url" name="website_url" type="url" placeholder="https://"></div>
+  <div class="field span2"><label class="lb" for="vi_support">Hỗ trợ tiếng Việt</label><input class="inp" id="vi_support" name="vi_support"></div>
+  <div><button class="wc-btn wc-btn--primary" type="submit">Thêm nhà cung cấp</button></div>
+</form>
+<p class="cap" style="margin-top:8px">Nhà cung cấp chỉ xuất hiện trong so sánh khi có ít nhất một giấy phép "Đã kiểm chứng" tại nước gửi (BR-02).</p>
+{% endblock %}

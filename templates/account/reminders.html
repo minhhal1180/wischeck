@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Nhắc gửi tiền — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <h1>Nhắc gửi tiền định kỳ</h1>
+  {% let tab = "reminders" %}{% include "account/_nav.html" %}
+  <p class="muted" style="margin-top:12px">Sau ngày lĩnh lương, mỗi ngày bạn nhận một tin: kênh nào đang cho nhận nhiều nhất và hôm nay lợi hơn hôm qua bao nhiêu.</p>
+  {% if let Some(e) = error %}<div class="alert a-err" style="margin-top:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}
+  <div class="results" style="margin-top:16px">
+  {% for r in rows %}
+    <article class="card{% if !r.active %} off{% endif %}">
+      <div class="ctop"><div><h3>{{ r.title }}</h3><p class="small muted">{{ r.window }} · {{ r.channels }}</p></div>
+        {% if r.done_this_month %}<span class="badge b-ok"><svg class="icon"><use href="#i-check"/></svg>Đã gửi tháng này</span>{% endif %}</div>
+      <form method="post" action="/tai-khoan/nhac-nho/{{ r.id }}" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}">
+        {% if !r.done_this_month %}<button class="wc-btn wc-btn--primary wc-btn--sm" name="action" value="done">Đã gửi tháng này</button>{% endif %}
+        {% if r.active %}<button class="wc-btn wc-btn--secondary wc-btn--sm" name="action" value="pause">Tạm dừng</button>{% else %}<button class="wc-btn wc-btn--secondary wc-btn--sm" name="action" value="resume">Bật lại</button>{% endif %}
+        <button class="wc-btn wc-btn--ghost wc-btn--sm" name="action" value="delete">Xóa</button></form>
+    </article>
+  {% endfor %}
+  {% if rows.is_empty() %}<div class="empty">Bạn chưa đặt nhắc nhở nào.</div>{% endif %}
+  </div>
+  <h2 style="margin-top:28px">Thêm nhắc nhở</h2>
+  <form class="panel form-grid" method="post" action="/tai-khoan/nhac-nho" style="margin-top:8px">
+    <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+    <div class="field"><label class="lb" for="payday">Ngày lĩnh lương hằng tháng</label><input class="inp num" id="payday" name="payday" type="number" min="1" max="31" value="25"></div>
+    <div class="field"><label class="lb" for="amount">Số tiền thường gửi</label><div class="money"><input id="amount" name="amount" inputmode="decimal" value="100.000"><span>JPY</span></div></div>
+    <div class="field"><label class="lb" for="window_days">Nhắc thêm trong bao nhiêu ngày sau ngày lương</label><input class="inp num" id="window_days" name="window_days" type="number" min="0" max="7" value="3"></div>
+    <div class="field"><label class="lb" for="send_hour">Giờ nhận nhắc (giờ nơi bạn sống)</label><input class="inp num" id="send_hour" name="send_hour" type="number" min="0" max="23" value="19"></div>
+    <fieldset class="field span2"><legend class="lb">Gửi qua</legend>
+      <div class="chips">
+        <div class="chip"><input type="checkbox" id="r-tg" name="channels" value="TELEGRAM" {% if telegram_connected %}checked{% endif %}><label for="r-tg"><svg class="icon s"><use href="#i-check"/></svg>Telegram</label></div>
+        <div class="chip"><input type="checkbox" id="r-em" name="channels" value="EMAIL" {% if !telegram_connected %}checked{% endif %}><label for="r-em"><svg class="icon s"><use href="#i-check"/></svg>Email</label></div>
+      </div>
+    </fieldset>
+    <div class="span2"><button class="wc-btn wc-btn--primary" type="submit">Lưu nhắc nhở</button></div>
+  </form>
+</div></section>
+{% endblock %}

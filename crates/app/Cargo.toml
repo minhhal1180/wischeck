@@ -24,13 +24,20 @@ serde_json = "1"
 anyhow = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync"] }
 axum = "0.8"
-axum-extra = { version = "0.10", features = ["query"] }
+axum-extra = { version = "0.10", features = ["query", "form", "cookie"] }
 tower-http = { version = "0.6", features = ["fs", "trace", "compression-gzip", "timeout"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "rust_decimal", "chrono", "uuid", "json", "migrate", "macros"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 askama = "0.14"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tracing = "0.1"
+sha2 = "0.10"
+time = "0.3"
+resvg = "0.45"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+qrcode = { version = "0.14", default-features = false }
+base64 = "0.22"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [dev-dependencies]

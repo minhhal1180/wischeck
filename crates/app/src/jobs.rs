@@ -8,6 +8,36 @@ use rust_decimal::Decimal;
 use std::str::FromStr;
 
 pub fn spawn(st: AppState) {
+    // Outbox thông báo (FR-NTF-004): mỗi 10 giây.
+    let s = st.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(10));
+        loop {
+            tick.tick().await;
+            if let Err(e) = crate::notify::dispatch(&s).await {
+                tracing::warn!(error = %e, "notify.dispatch lỗi");
+            }
+        }
+    });
+    // Nhắc gửi định kỳ (FR-RMD-002): mỗi 15 phút (gửi tối đa 1 lần/ngày/nhắc nhở).
+    let s = st.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(900));
+        loop {
+            tick.tick().await;
+            if let Err(e) = crate::notify::reminders_tick(&s, chrono::Utc::now()).await {
+                tracing::warn!(error = %e, "reminders.tick lỗi");
+            }
+        }
+    });
+    // Bot Telegram: long polling khi không dùng webhook.
+    if st.config.telegram_bot_token.is_some()
+        && std::env::var("TELEGRAM_WEBHOOK_SECRET")
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(true)
+    {
+        tokio::spawn(crate::notify::telegram_poll_loop(st.clone()));
+    }
     if st.config.fx_poll_enabled {
         let s = st.clone();
         tokio::spawn(async move {
@@ -17,6 +47,12 @@ pub fn spawn(st: AppState) {
                 match poll_fx(&s).await {
                     Ok(n) => tracing::info!(inserted = n, "fx.poll xong"),
                     Err(e) => tracing::warn!(error = %e, "fx.poll lỗi"),
+                }
+                // FR-ALR-003: đánh giá cảnh báo ngay sau khi có tỷ giá mới.
+                match crate::notify::evaluate_alerts(&s, chrono::Utc::now()).await {
+                    Ok(n) if n > 0 => tracing::info!(fired = n, "alerts.evaluate"),
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!(error = %e, "alerts.evaluate lỗi"),
                 }
             }
         });

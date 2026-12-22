@@ -1,0 +1,18 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<h1>Người dùng</h1>
+{% if !can_edit %}<p class="small muted" style="margin-top:4px">Chỉ quản trị viên được đổi vai trò.</p>{% endif %}
+<div class="scroll" style="margin-top:16px"><table>
+  <thead><tr><th>Email</th><th>Tên</th><th>Tham gia</th><th>Vai trò</th></tr></thead>
+  <tbody>
+  {% for u in rows %}
+  <tr><td>{{ u.email }}</td><td>{{ u.display_name }}</td><td class="small">{{ u.created_at }}</td>
+    <td>{% if can_edit && !u.is_self %}
+      <form method="post" action="/admin/users/{{ u.id }}" class="inline-form"><input type="hidden" name="csrf" value="{{ nav.csrf }}">
+        <select class="inp sm" name="role" aria-label="Vai trò">{% for o in u.roles %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>
+        <button class="wc-btn wc-btn--secondary wc-btn--sm">Lưu</button></form>
+      {% else %}{% for o in u.roles %}{% if o.selected %}{{ o.label }}{% endif %}{% endfor %}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

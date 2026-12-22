@@ -43,7 +43,17 @@ cargo test --workspace          # test thuần + test tích hợp HTTP (cần DA
 
 Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck backfill 90` (nạp lịch sử).
 
-Trang chính: `/` (so sánh), `/nha-cung-cap/{slug}`, `/bieu-do/JPY-VND`. API: `/api/v1/quotes/compare`, `/api/v1/rates/mid/history`, `/api/v1/rates/trend`, `/api/v1/tools/{batch-vs-single,split-transfer,salary-convert}` — xem [docs/04-API.md](docs/04-API.md).
+Lệnh `wischeck make-admin <email> [ADMIN|DATA_OPS]` cấp quyền quản trị (người đó đăng nhập bằng email này).
+
+| Nhóm | Trang |
+|---|---|
+| So sánh (P1) | `/` · `/so-sanh` · `/nha-cung-cap/{slug}` · `/bieu-do/JPY-VND` · `/phuong-phap` · `/bao-sai-gia` |
+| Công cụ (P2) | `/cong-cu` · `/cong-cu/gop-don` · `/cong-cu/chia-luong` · `/cong-cu/quy-doi-luong` · `/c/{id}/phieu` (ảnh PNG gửi người nhà) |
+| Tài khoản (P2–P3) | `/dang-nhap` (OTP email, Google) · `/tai-khoan` · `/tai-khoan/canh-bao` · `/tai-khoan/nhac-nho` · `/tai-khoan/nguoi-nhan` · `/r/{token}` (trang cho người nhận) |
+| Nội dung (P3) | `/uu-dai` · `/kiem-tra` · `/huong-dan` |
+| Quản trị (P1) | `/admin` · nhà cung cấp, giấy phép, sản phẩm, biểu phí, tỷ giá (maker–checker), ưu đãi, ngày lễ, báo sai giá, hướng dẫn, danh sách cấp phép, người dùng, nhật ký · nút "Chạy kịch bản demo" khi `DEMO_MODE=true` |
+
+API JSON: `/api/v1/quotes/compare`, `/api/v1/rates/mid/history`, `/api/v1/rates/trend`, `/api/v1/tools/{batch-vs-single,split-transfer,salary-convert}` — xem [docs/04-API.md](docs/04-API.md). Thông báo: Telegram (long polling hoặc webhook) và Email; xem `.env.example`.
 
 ## Lộ trình
 
