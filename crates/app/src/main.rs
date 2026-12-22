@@ -4,6 +4,7 @@
 //! - `wischeck` hoặc `wischeck serve` — chạy máy chủ web
 //! - `wischeck seed` — tạo dữ liệu mẫu (nếu CSDL trống)
 //! - `wischeck poll-fx` — kéo tỷ giá thị trường một lần
+//! - `wischeck ingest` — kéo dữ liệu thật (Wise, Vietcombank) một lần
 //! - `wischeck backfill [ngày]` — nạp ngược lịch sử tỷ giá (mặc định 90 ngày)
 
 mod account;
@@ -18,6 +19,7 @@ mod db;
 mod dto;
 mod error;
 mod fmt;
+mod ingest;
 mod jobs;
 mod mailer;
 mod notify;
@@ -136,6 +138,18 @@ async fn main() -> anyhow::Result<()> {
             println!("Đã cấp quyền {role} cho {email}.");
         }
         "poll-fx" => println!("Đã thêm {} tỷ giá.", jobs::poll_fx(&st).await?),
+        "ingest" => {
+            ingest::apply_data_mode(&st).await?;
+            println!("Wise: {} báo giá.", ingest::ingest_wise(&st).await?);
+            println!(
+                "Vietcombank: {}",
+                if ingest::ingest_vcb(&st).await? {
+                    "đã thêm tỷ giá mới"
+                } else {
+                    "không đổi"
+                }
+            );
+        }
         "backfill" => {
             let days = args.get(2).and_then(|d| d.parse().ok()).unwrap_or(90);
             println!("Đã nạp {} điểm lịch sử.", jobs::backfill(&st, days).await?);
@@ -156,7 +170,7 @@ async fn main() -> anyhow::Result<()> {
                 .await?;
         }
         other => {
-            anyhow::bail!("lệnh không hợp lệ: {other} (serve | seed | make-admin <email> | poll-fx | backfill [ngày])")
+            anyhow::bail!("lệnh không hợp lệ: {other} (serve | seed | make-admin <email> | poll-fx | ingest | backfill [ngày])")
         }
     }
     Ok(())
@@ -814,5 +828,71 @@ mod http_tests {
         assert_eq!(get(&app, "/", false).await.0, StatusCode::OK);
         let (status, _) = get(&app, "/so-sanh?amount=100000", false).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn compare_includes_bank_reference(pool: PgPool) {
+        let (app, st) = app(pool).await;
+        sqlx::query("insert into bank_rates (bank, currency, captured_at, buy_transfer) values ('VIETCOMBANK', 'JPY', now(), 157.03)")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let v = body_json(
+            post(
+                &app,
+                "/api/v1/quotes/compare",
+                r#"{"corridor":"JP-VN-JPY-VND","amount":"100000"}"#,
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(v["bank_reference"]["bank"], "Vietcombank");
+        assert_eq!(
+            v["bank_reference"]["receive_amount"]
+                .as_str()
+                .and_then(|x| x.parse::<rust_decimal::Decimal>().ok()),
+            Some(rust_decimal::Decimal::from(15_703_000))
+        );
+        let (_, html) = get(&app, "/so-sanh?amount=100000", true).await;
+        assert!(html.contains("Đổi qua ngân hàng (Vietcombank"), "{html}");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn real_data_mode_hides_demo_providers(pool: PgPool) {
+        let (_, mut st) = app(pool).await;
+        let mut cfg = (*st.config).clone();
+        cfg.demo_mode = false;
+        st.config = Arc::new(cfg);
+        ingest::apply_data_mode(&st).await.unwrap();
+        let app = build_router(st.clone());
+        // Không còn kênh nào (chưa kéo dữ liệu Wise trong test): API báo chưa có dữ liệu.
+        let res = post(
+            &app,
+            "/api/v1/quotes/compare",
+            r#"{"corridor":"JP-VN-JPY-VND","amount":"100000"}"#,
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let (_, html) = get(&app, "/", false).await;
+        assert!(!html.contains("chế độ demo"));
+        let (n,): (i64,) = sqlx::query_as(
+            "select count(*) from licensed_entities where license_no = '関東財務局長 第00040号'",
+        )
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 1);
+        // Bật lại demo thì nhà cung cấp mẫu hiện lại.
+        let mut cfg = (*st.config).clone();
+        cfg.demo_mode = true;
+        st.config = Arc::new(cfg);
+        ingest::apply_data_mode(&st).await.unwrap();
+        let (k,): (i64,) = sqlx::query_as(
+            "select count(*) from providers where slug like 'demo-%' and status = 'ACTIVE'",
+        )
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+        assert_eq!(k, 4);
     }
 }

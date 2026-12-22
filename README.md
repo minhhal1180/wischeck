@@ -42,7 +42,18 @@ cargo run -p app                # chạy web tại http://127.0.0.1:8080
 cargo test --workspace          # test thuần + test tích hợp HTTP (cần DATABASE_URL, user có quyền tạo database)
 ```
 
-Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck backfill 90` (nạp lịch sử).
+Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck ingest` (kéo dữ liệu thật một lần), `wischeck backfill 90` (nạp lịch sử).
+
+**Nguồn dữ liệu (miễn phí, công khai):**
+
+| Dữ liệu | Nguồn | Cập nhật |
+|---|---|---|
+| Tỷ giá thị trường JPY→VND | open.er-api.com, dự phòng fawazahmed0/currency-api (kèm 90 ngày lịch sử) | Mỗi giờ |
+| Kênh **Wise** (phí, tỷ giá, thời gian) | [Wise Comparison API v4](https://docs.wise.com/api-reference/comparison) — hỏi ở 6 mức số tiền để dựng biểu phí | Mỗi giờ |
+| Mốc "đổi qua ngân hàng" | Bảng tỷ giá XML công khai của Vietcombank (tỷ giá mua chuyển khoản JPY) | Mỗi giờ |
+| Giấy phép Wise Payments Japan K.K. | Trang thông tin công ty của Wise (関東財務局長 第00040号) | Kiểm tra thủ công định kỳ |
+
+Các hãng không có API công khai không được đưa vào. `DEMO_MODE=true` thêm 4 nhà cung cấp mẫu Demo A–D để trình diễn khi không có mạng.
 
 Lệnh `wischeck make-admin <email> [ADMIN|DATA_OPS]` cấp quyền quản trị (người đó đăng nhập bằng email này).
 Khi chưa cấu hình SMTP, mã OTP đăng nhập được ghi vào log máy chủ.

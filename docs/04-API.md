@@ -288,6 +288,10 @@ Cookie: `wc_session; HttpOnly; Secure; SameSite=Lax; Path=/`; hết hạn sau 30
     "captured_at": "2027-05-10T03:10:00Z", "stale": false
   },
   "benchmark_receive": "17200000",
+  "bank_reference": {
+    "bank": "Vietcombank", "rate_kind": "BUY_TRANSFER", "rate": "157.03",
+    "captured_at": "2027-05-10T03:00:00Z", "receive_amount": "15703000", "pay_amount": null
+  },
   "hidden_count": 2,
   "data_version": 48211,
   "results": [

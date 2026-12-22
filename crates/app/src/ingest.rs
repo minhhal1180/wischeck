@@ -1,0 +1,506 @@
+//! Dữ liệu thật từ nguồn miễn phí, công khai (không dùng dữ liệu mô phỏng khi `DEMO_MODE=false`).
+//!
+//! - **Wise**: API so sánh v4 có tài liệu chính thức (`GET https://api.wise.com/v4/comparisons/`),
+//!   không cần khóa. Hỏi ở nhiều mức số tiền để dựng lại biểu phí thật và lấy tỷ giá.
+//! - **Vietcombank**: bảng tỷ giá XML công khai trên cổng thông tin của ngân hàng. Dùng tỷ giá
+//!   *mua chuyển khoản* JPY làm mốc tham khảo "nếu đổi qua ngân hàng" (không phải một kênh chuyển).
+//!
+//! Tỷ giá thị trường (mid) vẫn lấy ở `jobs::poll_fx` (open.er-api.com, dự phòng currency-api).
+
+use crate::state::AppState;
+use anyhow::Context;
+use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
+use domain::FeeTier;
+use rust_decimal::Decimal;
+use sqlx::types::Json;
+use std::str::FromStr;
+use uuid::Uuid;
+
+pub const CORRIDOR: &str = "JP-VN-JPY-VND";
+pub const WISE_SLUG: &str = "wise";
+const WISE_API: &str = "https://api.wise.com/v4/comparisons/";
+/// Các mức số tiền (JPY) dùng để dựng biểu phí. Mức nào Wise không nhận thì bỏ qua.
+const WISE_SAMPLES: [i64; 6] = [10_000, 30_000, 100_000, 300_000, 1_000_000, 3_000_000];
+pub const VCB_URL: &str = "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx";
+pub const VCB_BANK: &str = "VIETCOMBANK";
+
+// ---------------------------------------------------------------------------
+// Phần thuần (có test)
+// ---------------------------------------------------------------------------
+
+/// Một báo giá Wise cho một số tiền gửi.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WiseQuote {
+    pub amount: Decimal,
+    pub fee: Decimal,
+    pub rate: Decimal,
+    pub received: Decimal,
+    /// Thời gian chuyển tối đa Wise công bố, tính bằng phút.
+    pub max_minutes: Option<i64>,
+}
+
+fn dec(v: &serde_json::Value) -> Option<Decimal> {
+    let s = v.to_string();
+    let s = s.trim_matches('"');
+    Decimal::from_str(s)
+        .or_else(|_| Decimal::from_scientific(s))
+        .ok()
+}
+
+/// Đọc báo giá của chính Wise từ phản hồi `/v4/comparisons`.
+pub fn parse_wise(body: &serde_json::Value, amount: Decimal) -> Option<WiseQuote> {
+    let provider = body["providers"]
+        .as_array()?
+        .iter()
+        .find(|p| p["alias"].as_str() == Some("wise"))?;
+    let q = provider["quotes"].as_array()?.first()?;
+    Some(WiseQuote {
+        amount,
+        fee: dec(&q["fee"])?,
+        rate: dec(&q["rate"])?,
+        received: dec(&q["receivedAmount"])?,
+        max_minutes: q["deliveryEstimation"]["duration"]["max"]
+            .as_str()
+            .and_then(iso_duration_minutes),
+    })
+}
+
+/// `PT1S` → 1, `PT2H30M` → 150, `P1DT2H` → 1560 (làm tròn lên theo phút).
+pub fn iso_duration_minutes(s: &str) -> Option<i64> {
+    let s = s.strip_prefix('P')?;
+    let (date, time) = s.split_once('T').unwrap_or((s, ""));
+    let mut secs: i64 = 0;
+    let mut take = |part: &str, units: &[(char, i64)]| -> Option<()> {
+        let mut num = String::new();
+        for c in part.chars() {
+            if c.is_ascii_digit() || c == '.' {
+                num.push(c);
+            } else {
+                let mult = units.iter().find(|(u, _)| *u == c)?.1;
+                let n: i64 = num.split('.').next()?.parse().ok()?;
+                secs += n * mult;
+                num.clear();
+            }
+        }
+        num.is_empty().then_some(())
+    };
+    take(date, &[('W', 604_800), ('D', 86_400)])?;
+    take(time, &[('H', 3600), ('M', 60), ('S', 1)])?;
+    Some((secs + 59) / 60)
+}
+
+/// Dựng biểu phí từng đoạn tuyến tính đi qua đúng các điểm mẫu `(số tiền, phí)`.
+/// Đoạn đầu kéo dài về 0, đoạn cuối không giới hạn trên.
+pub fn tiers_from_samples(samples: &[(Decimal, Decimal)]) -> Vec<FeeTier> {
+    let mut pts: Vec<(Decimal, Decimal)> = samples.to_vec();
+    pts.sort_by_key(|a| a.0);
+    pts.dedup_by(|a, b| a.0 == b.0);
+    match pts.len() {
+        0 => vec![],
+        1 => vec![FeeTier::flat(pts[0].1)],
+        n => (0..n - 1)
+            .map(|i| {
+                let (a0, f0) = pts[i];
+                let (a1, f1) = pts[i + 1];
+                let pct = ((f1 - f0) / (a1 - a0)).round_dp(16);
+                FeeTier {
+                    min_amount: if i == 0 { Decimal::ZERO } else { a0 },
+                    max_amount: (i + 1 < n - 1).then_some(a1),
+                    // Không làm tròn `fixed`: phí tại điểm đầu mỗi bậc khớp tuyệt đối với báo giá (tránh hụt 1 ¥ khi làm tròn tiền gửi sau phí).
+                    fixed: f0 - pct * a0,
+                    pct,
+                    min_fee: None,
+                    max_fee: None,
+                }
+            })
+            .collect(),
+    }
+}
+
+/// Tỷ giá một ngoại tệ trong bảng XML của Vietcombank.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BankRate {
+    pub buy_cash: Option<Decimal>,
+    pub buy_transfer: Decimal,
+    pub sell: Option<Decimal>,
+    pub captured_at: Option<DateTime<Utc>>,
+}
+
+fn xml_attr(tag: &str, name: &str) -> Option<String> {
+    let key = format!("{name}=\"");
+    let start = tag.find(&key)? + key.len();
+    let end = tag[start..].find('"')? + start;
+    Some(tag[start..end].trim().to_string())
+}
+
+fn vi_bank_number(s: &str) -> Option<Decimal> {
+    let s = s.replace(',', "");
+    if s.is_empty() || s == "-" {
+        return None;
+    }
+    Decimal::from_str(&s).ok().filter(|d| *d > Decimal::ZERO)
+}
+
+/// Đọc dòng `<Exrate CurrencyCode="JPY" Buy=".." Transfer=".." Sell=".." />` và `<DateTime>` (giờ VN).
+pub fn parse_vcb(xml: &str, currency: &str) -> Option<BankRate> {
+    let key = format!("CurrencyCode=\"{currency}\"");
+    let pos = xml.find(&key)?;
+    let tag_start = xml[..pos].rfind('<')?;
+    let tag_end = xml[pos..].find('>')? + pos;
+    let tag = &xml[tag_start..tag_end];
+    let captured_at = xml
+        .split_once("<DateTime>")
+        .and_then(|(_, rest)| rest.split_once("</DateTime>"))
+        .and_then(|(d, _)| NaiveDateTime::parse_from_str(d.trim(), "%m/%d/%Y %I:%M:%S %p").ok())
+        .and_then(|n| eta::VN_TZ.from_local_datetime(&n).single())
+        .map(|t| t.with_timezone(&Utc));
+    Some(BankRate {
+        buy_cash: xml_attr(tag, "Buy").as_deref().and_then(vi_bank_number),
+        buy_transfer: vi_bank_number(&xml_attr(tag, "Transfer")?)?,
+        sell: xml_attr(tag, "Sell").as_deref().and_then(vi_bank_number),
+        captured_at,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Ghi CSDL
+// ---------------------------------------------------------------------------
+
+/// Hành lang JP→VN (dùng chung với `seed`).
+pub async fn ensure_corridor(pool: &sqlx::PgPool) -> sqlx::Result<()> {
+    sqlx::query("insert into corridors (code, source_country, source_currency, target_currency, source_tz, default_amount) values ($1, 'JP', 'JPY', 'VND', 'Asia/Tokyo', 100000) on conflict do nothing")
+        .bind(CORRIDOR)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Ẩn/hiện nhà cung cấp mẫu (slug `demo-*`) theo `DEMO_MODE`, và thay mục minh họa trong danh
+/// sách tra cứu giấy phép bằng dữ liệu thật khi tắt demo.
+pub async fn apply_data_mode(st: &AppState) -> anyhow::Result<()> {
+    let status = if st.config.demo_mode {
+        "ACTIVE"
+    } else {
+        "INACTIVE"
+    };
+    let r =
+        sqlx::query("update providers set status = $1 where slug like 'demo-%' and status <> $1")
+            .bind(status)
+            .execute(&st.pool)
+            .await?;
+    if !st.config.demo_mode {
+        sqlx::query("delete from licensed_entities where license_no like '%minh họa%'")
+            .execute(&st.pool)
+            .await?;
+        let name = "Wise Payments Japan K.K. (ワイズ・ペイメンツ・ジャパン株式会社)";
+        sqlx::query(
+            "insert into licensed_entities (name, name_normalized, country, regulator, license_no, source_url)
+             select $1, $2, 'JP', 'Kanto Local Finance Bureau (関東財務局)', '関東財務局長 第00040号', 'https://wise.com/jp/about/corporate'
+             where not exists (select 1 from licensed_entities where license_no = '関東財務局長 第00040号')",
+        )
+        .bind(name)
+        .bind(crate::content::normalize_name(name))
+        .execute(&st.pool)
+        .await?;
+    }
+    if r.rows_affected() > 0 {
+        st.compare_cache.bump();
+        tracing::info!(status, "đã đổi trạng thái nhà cung cấp mẫu");
+    }
+    Ok(())
+}
+
+fn wise_schedule(max_minutes: i64) -> serde_json::Value {
+    let p90 = max_minutes.max(1);
+    let s = eta::ProductSchedule {
+        source_tz: chrono_tz::Asia::Tokyo,
+        cutoff_local: None,
+        processing_start_local: chrono::NaiveTime::MIN,
+        operates_weekend_source: true,
+        operates_weekend_payout: true,
+        payout_open_vn: chrono::NaiveTime::MIN,
+        payout_close_vn: chrono::NaiveTime::from_hms_opt(23, 59, 0).expect("time"),
+        processing_minutes_p50: (p90 / 2).max(1),
+        processing_minutes_p90: p90,
+    };
+    serde_json::to_value(s).expect("schedule json")
+}
+
+/// Nhà cung cấp, giấy phép và sản phẩm Wise (tạo nếu chưa có). Trả về id sản phẩm.
+async fn ensure_wise(pool: &sqlx::PgPool, schedule: &serde_json::Value) -> anyhow::Result<Uuid> {
+    ensure_corridor(pool).await?;
+    let (provider_id,): (Uuid,) = sqlx::query_as(
+        "insert into providers (slug, name, legal_name, website_url, vi_support)
+         values ($1, 'Wise', 'Wise Payments Japan K.K.', 'https://wise.com/jp/', '')
+         on conflict (slug) do update set status = 'ACTIVE'
+         returning id",
+    )
+    .bind(WISE_SLUG)
+    .fetch_one(pool)
+    .await?;
+    sqlx::query(
+        "insert into licenses (provider_id, country, regulator, license_type, license_no, status, verified_at, source_url)
+         select $1, 'JP', 'Kanto Local Finance Bureau (関東財務局)', 'Funds Transfer Service Provider (資金移動業)',
+                '関東財務局長 第00040号', 'VERIFIED', now(), 'https://wise.com/jp/about/corporate'
+         where not exists (select 1 from licenses where provider_id = $1)",
+    )
+    .bind(provider_id)
+    .execute(pool)
+    .await?;
+    let existing: Option<(Uuid,)> = sqlx::query_as(
+        "select id from products where provider_id = $1 and corridor_code = $2
+         and pay_in = 'BANK_TRANSFER' and payout = 'VN_BANK_ACCOUNT' limit 1",
+    )
+    .bind(provider_id)
+    .bind(CORRIDOR)
+    .fetch_optional(pool)
+    .await?;
+    let product_id = match existing {
+        Some((id,)) => {
+            sqlx::query("update products set schedule = $2, status = 'ACTIVE' where id = $1")
+                .bind(id)
+                .bind(Json(schedule))
+                .execute(pool)
+                .await?;
+            id
+        }
+        None => {
+            let (id,): (Uuid,) = sqlx::query_as(
+                "insert into products (provider_id, corridor_code, pay_in, payout, fee_mode, limit_min, limit_max, schedule, website_url)
+                 values ($1, $2, 'BANK_TRANSFER', 'VN_BANK_ACCOUNT', 'DEDUCTED', 1, null, $3, 'https://wise.com/jp/')
+                 returning id",
+            )
+            .bind(provider_id)
+            .bind(CORRIDOR)
+            .bind(Json(schedule))
+            .fetch_one(pool)
+            .await?;
+            id
+        }
+    };
+    Ok(product_id)
+}
+
+/// Kéo báo giá Wise, cập nhật biểu phí (chỉ tạo phiên bản mới khi phí đổi) và ghi tỷ giá.
+pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
+    let mut quotes = Vec::new();
+    for amt in WISE_SAMPLES {
+        let res = st
+            .http
+            .get(WISE_API)
+            .query(&[
+                ("sourceCurrency", "JPY"),
+                ("targetCurrency", "VND"),
+                ("sendAmount", &amt.to_string()),
+            ])
+            .send()
+            .await;
+        let body: serde_json::Value = match res {
+            Ok(r) if r.status().is_success() => match r.json().await {
+                Ok(b) => b,
+                Err(e) => {
+                    tracing::warn!(amt, error = %e, "wise: không đọc được phản hồi");
+                    continue;
+                }
+            },
+            Ok(r) => {
+                tracing::debug!(amt, status = %r.status(), "wise: bỏ qua mức số tiền");
+                continue;
+            }
+            Err(e) => {
+                tracing::warn!(amt, error = %e, "wise: lỗi mạng");
+                continue;
+            }
+        };
+        if let Some(q) = parse_wise(&body, Decimal::from(amt)) {
+            // Kiểm tra chéo: phí trừ vào số tiền gửi, nhận ≈ (A − phí) × tỷ giá (sai số < 0,1%).
+            let expect = (q.amount - q.fee) * q.rate;
+            let ok = expect > Decimal::ZERO
+                && ((q.received - expect).abs() / expect) < Decimal::new(1, 3);
+            if ok {
+                quotes.push(q);
+            } else {
+                tracing::warn!(
+                    amt,
+                    ?q,
+                    "wise: báo giá không khớp công thức phí trừ vào tiền gửi, bỏ qua"
+                );
+            }
+        }
+    }
+    anyhow::ensure!(
+        quotes.len() >= 2,
+        "wise: không đủ báo giá hợp lệ ({})",
+        quotes.len()
+    );
+
+    let rate = quotes
+        .iter()
+        .find(|q| q.amount == Decimal::from(100_000))
+        .unwrap_or(&quotes[0])
+        .rate;
+    let max_minutes = quotes
+        .iter()
+        .filter_map(|q| q.max_minutes)
+        .max()
+        .unwrap_or(15);
+    let samples: Vec<_> = quotes.iter().map(|q| (q.amount, q.fee)).collect();
+    let tiers = tiers_from_samples(&samples);
+
+    let pool = &st.pool;
+    let product_id = ensure_wise(pool, &wise_schedule(max_minutes)).await?;
+    let current: Option<(Json<Vec<FeeTier>>, i32)> = sqlx::query_as(
+        "select tiers, version from fee_schedules where product_id = $1 order by version desc limit 1",
+    )
+    .bind(product_id)
+    .fetch_optional(pool)
+    .await?;
+    if current.as_ref().map(|(t, _)| &t.0) != Some(&tiers) {
+        let version = current.map(|(_, v)| v + 1).unwrap_or(1);
+        sqlx::query("insert into fee_schedules (product_id, version, valid_from, tiers, created_by, approved_by) values ($1, $2, now(), $3, 'wise-api', 'wise-api')")
+            .bind(product_id)
+            .bind(version)
+            .bind(Json(&tiers))
+            .execute(pool)
+            .await?;
+        tracing::info!(version, "wise: biểu phí mới");
+    }
+    sqlx::query("insert into provider_rates (product_id, captured_at, rate, source) values ($1, now(), $2, 'PUBLIC_API')")
+        .bind(product_id)
+        .bind(rate)
+        .execute(pool)
+        .await?;
+    st.compare_cache.bump();
+    Ok(quotes.len())
+}
+
+/// Kéo tỷ giá JPY của Vietcombank (mốc tham khảo "đổi qua ngân hàng").
+pub async fn ingest_vcb(st: &AppState) -> anyhow::Result<bool> {
+    let xml = st
+        .http
+        .get(VCB_URL)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    let r = parse_vcb(&xml, "JPY").context("vietcombank: không thấy dòng JPY")?;
+    let res = sqlx::query(
+        "insert into bank_rates (bank, currency, captured_at, buy_cash, buy_transfer, sell, source_url)
+         values ($1, 'JPY', $2, $3, $4, $5, $6) on conflict do nothing",
+    )
+    .bind(VCB_BANK)
+    .bind(r.captured_at.unwrap_or_else(Utc::now))
+    .bind(r.buy_cash)
+    .bind(r.buy_transfer)
+    .bind(r.sell)
+    .bind(VCB_URL)
+    .execute(&st.pool)
+    .await?;
+    let inserted = res.rows_affected() > 0;
+    if inserted {
+        st.compare_cache.bump();
+    }
+    Ok(inserted)
+}
+
+/// Chạy tất cả nguồn thật một lượt; lỗi của nguồn này không chặn nguồn khác.
+pub async fn run_all(st: &AppState) {
+    if st.config.demo_mode {
+        return; // chế độ demo dùng dữ liệu mẫu
+    }
+    match ingest_wise(st).await {
+        Ok(n) => tracing::info!(quotes = n, "ingest.wise xong"),
+        Err(e) => tracing::warn!(error = %e, "ingest.wise lỗi"),
+    }
+    match ingest_vcb(st).await {
+        Ok(new) => tracing::info!(new, "ingest.vietcombank xong"),
+        Err(e) => tracing::warn!(error = %e, "ingest.vietcombank lỗi"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    #[test]
+    fn parse_wise_quote() {
+        let body: serde_json::Value = serde_json::from_str(
+            r#"{"providers":[{"alias":"other","quotes":[{"fee":1,"rate":1,"receivedAmount":1}]},
+                {"alias":"wise","name":"Wise","quotes":[{"fee":1244.0,"rate":161.466,"receivedAmount":15945736.0,
+                 "deliveryEstimation":{"duration":{"min":"PT1S","max":"PT2H"}}}]}]}"#,
+        )
+        .unwrap();
+        let q = parse_wise(&body, dec!(100000)).unwrap();
+        assert_eq!(q.fee, dec!(1244.0));
+        assert_eq!(q.rate, dec!(161.466));
+        assert_eq!(q.received, dec!(15945736.0));
+        assert_eq!(q.max_minutes, Some(120));
+        assert!(parse_wise(&serde_json::json!({"providers": []}), dec!(1)).is_none());
+    }
+
+    #[test]
+    fn iso_durations() {
+        assert_eq!(iso_duration_minutes("PT1S"), Some(1));
+        assert_eq!(iso_duration_minutes("PT2H30M"), Some(150));
+        assert_eq!(iso_duration_minutes("P1DT2H"), Some(1560));
+        assert_eq!(iso_duration_minutes("P2D"), Some(2880));
+        assert_eq!(iso_duration_minutes("abc"), None);
+        assert_eq!(iso_duration_minutes("PT5X"), None);
+    }
+
+    #[test]
+    fn tiers_pass_through_samples() {
+        // Số liệu Wise thật ngày 22/12/2026: 30.000 → 584 ¥, 100.000 → 1.244 ¥, 300.000 → 3.126 ¥.
+        let s = [
+            (dec!(100000), dec!(1244)),
+            (dec!(30000), dec!(584)),
+            (dec!(300000), dec!(3126)),
+        ];
+        let tiers = tiers_from_samples(&s);
+        assert_eq!(tiers.len(), 2);
+        assert_eq!(tiers[0].min_amount, Decimal::ZERO);
+        assert_eq!(tiers[0].max_amount, Some(dec!(100000)));
+        assert_eq!(tiers[1].max_amount, None);
+        let fee_at = |x: Decimal| {
+            tiers
+                .iter()
+                .find(|t| t.contains(x))
+                .map(|t| t.fee(x).round_dp(2))
+                .unwrap()
+        };
+        assert_eq!(fee_at(dec!(30000)), dec!(584));
+        assert_eq!(fee_at(dec!(100000)), dec!(1244));
+        assert_eq!(fee_at(dec!(300000)), dec!(3126));
+        // Giữa hai điểm: nội suy tuyến tính.
+        assert_eq!(fee_at(dec!(65000)), dec!(914));
+        // Tại điểm đầu mỗi bậc, phí khớp tuyệt đối (không có phần lẻ).
+        assert_eq!(tiers[1].fee(dec!(100000)).normalize(), dec!(1244));
+        assert_eq!(
+            tiers_from_samples(&[(dec!(5), dec!(7))]),
+            vec![FeeTier::flat(dec!(7))]
+        );
+        assert!(tiers_from_samples(&[]).is_empty());
+    }
+
+    #[test]
+    fn parse_vietcombank_xml() {
+        let xml = r#"<ExrateList><DateTime>12/22/2026 8:49:34 PM</DateTime>
+            <Exrate CurrencyCode="USD" CurrencyName="US DOLLAR" Buy="25,950.00" Transfer="25,980.00" Sell="26,340.00" />
+            <Exrate CurrencyCode="JPY" CurrencyName="YEN                 " Buy="155.46" Transfer="157.03" Sell="166.17" />
+            <Exrate CurrencyCode="KWD" CurrencyName="KUWAITI DINAR" Buy="-" Transfer="84,000.00" Sell="87,000.00" />
+            </ExrateList>"#;
+        let jpy = parse_vcb(xml, "JPY").unwrap();
+        assert_eq!(jpy.buy_cash, Some(dec!(155.46)));
+        assert_eq!(jpy.buy_transfer, dec!(157.03));
+        assert_eq!(jpy.sell, Some(dec!(166.17)));
+        assert_eq!(
+            jpy.captured_at.unwrap(),
+            Utc.with_ymd_and_hms(2026, 12, 22, 13, 49, 34).unwrap()
+        );
+        assert_eq!(parse_vcb(xml, "USD").unwrap().buy_transfer, dec!(25980.00));
+        assert_eq!(parse_vcb(xml, "KWD").unwrap().buy_cash, None);
+        assert!(parse_vcb(xml, "EUR").is_none());
+    }
+}

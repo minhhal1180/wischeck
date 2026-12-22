@@ -36,6 +36,21 @@ pub struct CompareRequest {
     pub apply_promos: bool,
 }
 
+/// Mốc tham khảo "nếu đổi qua ngân hàng": tỷ giá mua chuyển khoản niêm yết của ngân hàng Việt Nam,
+/// chưa tính phí chuyển của ngân hàng gửi ở nước ngoài và ngân hàng trung gian.
+#[derive(Debug, Clone, Serialize)]
+pub struct BankReferenceDto {
+    pub bank: String,
+    /// Luôn là `BUY_TRANSFER` (tỷ giá mua chuyển khoản).
+    pub rate_kind: String,
+    pub rate: Decimal,
+    pub captured_at: DateTime<Utc>,
+    /// Chế độ SEND: số VND nhận được nếu đổi toàn bộ số tiền gửi theo tỷ giá này.
+    pub receive_amount: Option<Decimal>,
+    /// Chế độ RECEIVE: số ngoại tệ cần đổi để nhận đủ số VND yêu cầu.
+    pub pay_amount: Option<Decimal>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct MidRateDto {
     pub pair: String,
@@ -113,6 +128,7 @@ pub struct CompareResponse {
     pub target_currency: domain::Currency,
     pub mid_rate: Option<MidRateDto>,
     pub benchmark_receive: Option<Decimal>,
+    pub bank_reference: Option<BankReferenceDto>,
     pub hidden_count: usize,
     pub results: Vec<QuoteDto>,
     pub disclaimer: String,

@@ -1531,6 +1531,19 @@ components:
         target_currency: { type: string }
         mid_rate: { oneOf: [ { $ref: '#/components/schemas/MidRate' }, { type: 'null' } ] }
         benchmark_receive: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        bank_reference:
+          description: Mốc tham khảo "nếu đổi qua ngân hàng" (tỷ giá mua chuyển khoản niêm yết, chưa tính phí ngân hàng). Null nếu chưa có tỷ giá trong 72 giờ.
+          oneOf:
+            - type: object
+              required: [bank, rate_kind, rate, captured_at]
+              properties:
+                bank: { type: string, example: Vietcombank }
+                rate_kind: { type: string, enum: [BUY_TRANSFER] }
+                rate: { $ref: '#/components/schemas/DecimalString' }
+                captured_at: { type: string, format: date-time }
+                receive_amount: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ], description: Chế độ SEND }
+                pay_amount: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ], description: Chế độ RECEIVE }
+            - type: 'null'
         hidden_count: { type: integer }
         data_version: { type: integer }
         results: { type: array, items: { $ref: '#/components/schemas/QuoteResult' } }

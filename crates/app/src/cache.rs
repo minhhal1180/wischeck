@@ -109,6 +109,7 @@ mod tests {
             target_currency: domain::Currency::VND,
             mid_rate: None,
             benchmark_receive: None,
+            bank_reference: None,
             hidden_count: 0,
             results: vec![],
             disclaimer: String::new(),

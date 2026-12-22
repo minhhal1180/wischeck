@@ -8,6 +8,13 @@ use rust_decimal::Decimal;
 use std::str::FromStr;
 
 pub fn spawn(st: AppState) {
+    // Ẩn/hiện dữ liệu mẫu theo DEMO_MODE ngay khi khởi động.
+    let s = st.clone();
+    tokio::spawn(async move {
+        if let Err(e) = crate::ingest::apply_data_mode(&s).await {
+            tracing::warn!(error = %e, "apply_data_mode lỗi");
+        }
+    });
     // Outbox thông báo (FR-NTF-004): mỗi 10 giây.
     let s = st.clone();
     tokio::spawn(async move {
@@ -48,6 +55,8 @@ pub fn spawn(st: AppState) {
                     Ok(n) => tracing::info!(inserted = n, "fx.poll xong"),
                     Err(e) => tracing::warn!(error = %e, "fx.poll lỗi"),
                 }
+                // Nguồn thật miễn phí: Wise (API so sánh), tỷ giá Vietcombank.
+                crate::ingest::run_all(&s).await;
                 // FR-ALR-003: đánh giá cảnh báo ngay sau khi có tỷ giá mới.
                 match crate::notify::evaluate_alerts(&s, chrono::Utc::now()).await {
                     Ok(n) if n > 0 => tracing::info!(fired = n, "alerts.evaluate"),

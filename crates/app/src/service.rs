@@ -293,6 +293,27 @@ async fn compute_compare(
         Currency::VND.floor(basis * m)
     });
 
+    let bank_reference = db::latest_bank_rate(&st.pool, cur.code(), now - Duration::hours(72))
+        .await?
+        .map(|b| {
+            let bank = match b.bank.as_str() {
+                crate::ingest::VCB_BANK => "Vietcombank".to_string(),
+                other => other.to_string(),
+            };
+            BankReferenceDto {
+                bank,
+                rate_kind: "BUY_TRANSFER".into(),
+                rate: b.buy_transfer,
+                captured_at: b.captured_at,
+                receive_amount: (mode == Mode::Send)
+                    .then(|| Currency::VND.floor(amount * b.buy_transfer)),
+                pay_amount: (mode == Mode::Receive).then(|| {
+                    let scale = Decimal::from(10u64.pow(cur.minor_units()));
+                    (amount / b.buy_transfer * scale).ceil() / scale
+                }),
+            }
+        });
+
     Ok(CompareResponse {
         comparison_id: String::new(), // gán trong `compare`
         corridor: corridor.code.clone(),
@@ -302,6 +323,7 @@ async fn compute_compare(
         target_currency: Currency::VND,
         mid_rate: mid_dto,
         benchmark_receive,
+        bank_reference,
         hidden_count,
         results,
         disclaimer: DISCLAIMER.into(),

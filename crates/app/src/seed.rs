@@ -12,7 +12,7 @@ use rust_decimal::Decimal;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-const CORRIDOR: &str = "JP-VN-JPY-VND";
+use crate::ingest::CORRIDOR;
 
 fn t(h: u32, m: u32) -> NaiveTime {
     NaiveTime::from_hms_opt(h, m, 0).expect("time")
@@ -51,20 +51,16 @@ struct DemoProduct {
     cash_info: &'static str,
 }
 
-/// Tạo dữ liệu mẫu nếu CSDL còn trống. Trả `false` nếu đã có dữ liệu.
+/// Chuẩn bị dữ liệu nền: hành lang, tỷ giá thị trường thật + lịch sử, ngày lễ, nội dung.
+/// Nhà cung cấp mẫu (Demo A–D) chỉ được tạo khi `DEMO_MODE=true`; khi tắt demo, dữ liệu nhà
+/// cung cấp đến từ nguồn thật ở [`crate::ingest`]. Chạy lại an toàn. Trả `false` nếu không tạo gì mới.
 pub async fn run(st: &AppState) -> anyhow::Result<bool> {
     seed_content(st).await?;
-    let existing: (i64,) = sqlx::query_as("select count(*) from providers")
-        .fetch_one(&st.pool)
-        .await?;
-    if existing.0 > 0 {
-        return Ok(false);
-    }
     let pool = &st.pool;
-    sqlx::query("insert into corridors (code, source_country, source_currency, target_currency, source_tz, default_amount) values ($1, 'JP', 'JPY', 'VND', 'Asia/Tokyo', 100000) on conflict do nothing")
-        .bind(CORRIDOR)
-        .execute(pool)
+    let (corridors,): (i64,) = sqlx::query_as("select count(*) from corridors")
+        .fetch_one(pool)
         .await?;
+    crate::ingest::ensure_corridor(pool).await?;
 
     // Ưu tiên dữ liệu thật: tỷ giá hiện tại + 90 ngày lịch sử từ nguồn miễn phí (khi FX_POLL bật).
     if st.config.fx_poll_enabled {
@@ -83,35 +79,47 @@ pub async fn run(st: &AppState) -> anyhow::Result<bool> {
         }
     }
 
-    let mut tx = pool.begin().await?;
+    // Tỷ giá thị trường: bản mới nhất nếu có, nếu không (mất mạng) thì dùng 172,00 làm gốc minh họa.
+    let mid = match db::latest_mid(pool, "JPY-VND").await? {
+        Some(m) => m.rate,
+        None => Decimal::new(17200, 2),
+    };
+    let now = Utc::now();
+    let (demo_providers,): (i64,) =
+        sqlx::query_as("select count(*) from providers where slug like 'demo-%'")
+            .fetch_one(pool)
+            .await?;
+    let create_demo = st.config.demo_mode && demo_providers == 0;
 
-    let providers = [
-        (
-            "demo-a",
-            "Demo A",
-            "Hỗ trợ tiếng Việt qua chat 9:00–18:00 JST (ví dụ minh họa)",
-        ),
-        (
-            "demo-b",
-            "Demo B",
-            "Hotline tiếng Việt 24/7 (ví dụ minh họa)",
-        ),
-        (
-            "demo-c",
-            "Demo C",
-            "Email tiếng Việt, phản hồi trong ngày (ví dụ minh họa)",
-        ),
-        (
-            "demo-d",
-            "Demo D",
-            "Chưa hỗ trợ tiếng Việt (ví dụ minh họa)",
-        ),
-    ];
-    let mut ids = std::collections::HashMap::new();
-    for (i, (slug, name, vi)) in providers.iter().enumerate() {
-        let id = Uuid::new_v4();
-        ids.insert(*slug, id);
-        sqlx::query("insert into providers (id, slug, name, legal_name, website_url, vi_support) values ($1, $2, $3, $4, $5, $6)")
+    let mut tx = pool.begin().await?;
+    if create_demo {
+        let providers = [
+            (
+                "demo-a",
+                "Demo A",
+                "Hỗ trợ tiếng Việt qua chat 9:00–18:00 JST (ví dụ minh họa)",
+            ),
+            (
+                "demo-b",
+                "Demo B",
+                "Hotline tiếng Việt 24/7 (ví dụ minh họa)",
+            ),
+            (
+                "demo-c",
+                "Demo C",
+                "Email tiếng Việt, phản hồi trong ngày (ví dụ minh họa)",
+            ),
+            (
+                "demo-d",
+                "Demo D",
+                "Chưa hỗ trợ tiếng Việt (ví dụ minh họa)",
+            ),
+        ];
+        let mut ids = std::collections::HashMap::new();
+        for (i, (slug, name, vi)) in providers.iter().enumerate() {
+            let id = Uuid::new_v4();
+            ids.insert(*slug, id);
+            sqlx::query("insert into providers (id, slug, name, legal_name, website_url, vi_support) values ($1, $2, $3, $4, $5, $6)")
             .bind(id)
             .bind(slug)
             .bind(name)
@@ -120,7 +128,7 @@ pub async fn run(st: &AppState) -> anyhow::Result<bool> {
             .bind(vi)
             .execute(&mut *tx)
             .await?;
-        sqlx::query(
+            sqlx::query(
             "insert into licenses (provider_id, country, regulator, license_type, license_no, status, verified_at, source_url)
              values ($1, 'JP', 'Kanto Local Finance Bureau (ví dụ minh họa)', 'Funds Transfer Service Provider', $2, 'VERIFIED', now(), 'https://www.fsa.go.jp/')",
         )
@@ -128,77 +136,71 @@ pub async fn run(st: &AppState) -> anyhow::Result<bool> {
         .bind(format!("Kanto-0000{} (minh họa)", i + 1))
         .execute(&mut *tx)
         .await?;
-    }
+        }
 
-    let store_info = "Nộp tiền mặt tại Lawson, FamilyMart, 7-Eleven bằng mã thanh toán trên app; quầy mở 24/7. (ví dụ minh họa)";
-    let products = [
-        DemoProduct {
-            provider: "demo-a",
-            pay_in: "DEBIT_CARD",
-            payout: "MOMO",
-            fee_mode: "DEDUCTED",
-            fee: 0,
-            markup_bp: 150,
-            limit_max: Some(1_000_000),
-            schedule: schedule(None, true, 120, 300),
-            cash_info: "",
-        },
-        DemoProduct {
-            provider: "demo-b",
-            pay_in: "BANK_TRANSFER",
-            payout: "VN_BANK_ACCOUNT",
-            fee_mode: "DEDUCTED",
-            fee: 980,
-            markup_bp: 41,
-            limit_max: Some(1_000_000),
-            schedule: schedule(None, true, 5, 15),
-            cash_info: "",
-        },
-        DemoProduct {
-            provider: "demo-b",
-            pay_in: "CONVENIENCE_STORE",
-            payout: "MOMO",
-            fee_mode: "DEDUCTED",
-            fee: 1200,
-            markup_bp: 41,
-            limit_max: Some(300_000),
-            schedule: schedule(None, true, 10, 15),
-            cash_info: store_info,
-        },
-        DemoProduct {
-            provider: "demo-c",
-            pay_in: "CONVENIENCE_STORE",
-            payout: "CASH_PICKUP",
-            fee_mode: "DEDUCTED",
-            fee: 1500,
-            markup_bp: 6,
-            limit_max: Some(500_000),
-            schedule: schedule(Some(t(15, 0)), false, 1440, 2880),
-            cash_info: store_info,
-        },
-        DemoProduct {
-            provider: "demo-d",
-            pay_in: "BANK_TRANSFER",
-            payout: "VN_BANK_ACCOUNT",
-            fee_mode: "ON_TOP",
-            fee: 500,
-            markup_bp: 58,
-            limit_max: Some(1_000_000),
-            schedule: schedule(Some(t(15, 0)), false, 30, 120),
-            cash_info: "",
-        },
-    ];
+        let store_info = "Nộp tiền mặt tại Lawson, FamilyMart, 7-Eleven bằng mã thanh toán trên app; quầy mở 24/7. (ví dụ minh họa)";
+        let products = [
+            DemoProduct {
+                provider: "demo-a",
+                pay_in: "DEBIT_CARD",
+                payout: "MOMO",
+                fee_mode: "DEDUCTED",
+                fee: 0,
+                markup_bp: 150,
+                limit_max: Some(1_000_000),
+                schedule: schedule(None, true, 120, 300),
+                cash_info: "",
+            },
+            DemoProduct {
+                provider: "demo-b",
+                pay_in: "BANK_TRANSFER",
+                payout: "VN_BANK_ACCOUNT",
+                fee_mode: "DEDUCTED",
+                fee: 980,
+                markup_bp: 41,
+                limit_max: Some(1_000_000),
+                schedule: schedule(None, true, 5, 15),
+                cash_info: "",
+            },
+            DemoProduct {
+                provider: "demo-b",
+                pay_in: "CONVENIENCE_STORE",
+                payout: "MOMO",
+                fee_mode: "DEDUCTED",
+                fee: 1200,
+                markup_bp: 41,
+                limit_max: Some(300_000),
+                schedule: schedule(None, true, 10, 15),
+                cash_info: store_info,
+            },
+            DemoProduct {
+                provider: "demo-c",
+                pay_in: "CONVENIENCE_STORE",
+                payout: "CASH_PICKUP",
+                fee_mode: "DEDUCTED",
+                fee: 1500,
+                markup_bp: 6,
+                limit_max: Some(500_000),
+                schedule: schedule(Some(t(15, 0)), false, 1440, 2880),
+                cash_info: store_info,
+            },
+            DemoProduct {
+                provider: "demo-d",
+                pay_in: "BANK_TRANSFER",
+                payout: "VN_BANK_ACCOUNT",
+                fee_mode: "ON_TOP",
+                fee: 500,
+                markup_bp: 58,
+                limit_max: Some(1_000_000),
+                schedule: schedule(Some(t(15, 0)), false, 30, 120),
+                cash_info: "",
+            },
+        ];
 
-    // Tỷ giá thị trường: bản mới nhất nếu có, nếu không (mất mạng) thì dùng 172,00 làm gốc minh họa.
-    let mid = match db::latest_mid(pool, "JPY-VND").await? {
-        Some(m) => m.rate,
-        None => Decimal::new(17200, 2),
-    };
-    let now = Utc::now();
-    let mut promo_target = None;
-    for p in &products {
-        let pid = Uuid::new_v4();
-        sqlx::query(
+        let mut promo_target = None;
+        for p in &products {
+            let pid = Uuid::new_v4();
+            sqlx::query(
             "insert into products (id, provider_id, corridor_code, pay_in, payout, fee_mode, limit_min, limit_max, schedule, cash_payin_info)
              values ($1, $2, $3, $4, $5, $6, 1000, $7, $8, $9)",
         )
@@ -213,26 +215,26 @@ pub async fn run(st: &AppState) -> anyhow::Result<bool> {
         .bind(p.cash_info)
         .execute(&mut *tx)
         .await?;
-        let tiers = vec![FeeTier::flat(Decimal::from(p.fee))];
-        sqlx::query("insert into fee_schedules (product_id, version, valid_from, tiers) values ($1, 1, $2, $3)")
+            let tiers = vec![FeeTier::flat(Decimal::from(p.fee))];
+            sqlx::query("insert into fee_schedules (product_id, version, valid_from, tiers) values ($1, 1, $2, $3)")
             .bind(pid)
             .bind(now - Duration::days(30))
             .bind(Json(&tiers))
             .execute(&mut *tx)
             .await?;
-        let rate = (mid * (Decimal::ONE - Decimal::new(p.markup_bp, 4))).round_dp(2);
-        sqlx::query("insert into provider_rates (product_id, captured_at, rate, source) values ($1, $2, $3, 'MANUAL')")
+            let rate = (mid * (Decimal::ONE - Decimal::new(p.markup_bp, 4))).round_dp(2);
+            sqlx::query("insert into provider_rates (product_id, captured_at, rate, source) values ($1, $2, $3, 'MANUAL')")
             .bind(pid)
             .bind(now)
             .bind(rate)
             .execute(&mut *tx)
             .await?;
-        if p.provider == "demo-b" && p.pay_in == "BANK_TRANSFER" {
-            promo_target = Some(pid);
+            if p.provider == "demo-b" && p.pay_in == "BANK_TRANSFER" {
+                promo_target = Some(pid);
+            }
         }
-    }
-    if let Some(pid) = promo_target {
-        sqlx::query(
+        if let Some(pid) = promo_target {
+            sqlx::query(
             "insert into promos (product_id, title, kind, value, new_customer_only, ends_at, terms)
              values ($1, 'Miễn phí lần chuyển đầu tiên', 'FEE_WAIVER', 0, true, $2, 'Áp dụng cho tài khoản mới (ví dụ minh họa)')",
         )
@@ -240,6 +242,7 @@ pub async fn run(st: &AppState) -> anyhow::Result<bool> {
         .bind(now + Duration::days(90))
         .execute(&mut *tx)
         .await?;
+        }
     }
 
     // Ngày nghỉ ngân hàng (tham khảo, cần rà soát hằng năm — FR-FLT-006).
@@ -273,12 +276,13 @@ pub async fn run(st: &AppState) -> anyhow::Result<bool> {
     }
     tx.commit().await?;
 
-    // Chỉ khi không tải được lịch sử thật: sinh 90 ngày dữ liệu mô phỏng kết thúc ở `mid`.
+    // Chỉ ở chế độ demo và khi không tải được lịch sử thật: sinh 90 ngày dữ liệu mô phỏng.
+    // Khi tắt demo không bao giờ sinh số liệu giả.
     let has_history: (i64,) =
         sqlx::query_as("select count(*) from mid_rates where pair = 'JPY-VND'")
             .fetch_one(pool)
             .await?;
-    if has_history.0 < 20 {
+    if st.config.demo_mode && has_history.0 < 20 {
         let today = now.date_naive();
         for back in (1..=90i64).rev() {
             let d = today - Duration::days(back);
@@ -294,7 +298,8 @@ pub async fn run(st: &AppState) -> anyhow::Result<bool> {
         db::insert_mid(pool, "JPY-VND", now, mid, "SIMULATED (dữ liệu mẫu)").await?;
         db::refresh_daily(pool).await?;
     }
-    Ok(true)
+    crate::ingest::apply_data_mode(st).await?;
+    Ok(corridors == 0 || create_demo)
 }
 
 const GUIDE_RESIDENCE_CARD: &str = r#"Hướng dẫn tham khảo, cập nhật theo kinh nghiệm chung. Mỗi ứng dụng có thể yêu cầu khác nhau, hãy làm theo hướng dẫn trên ứng dụng.
@@ -372,7 +377,7 @@ pub async fn seed_content(st: &AppState) -> anyhow::Result<()> {
     let (n,): (i64,) = sqlx::query_as("select count(*) from licensed_entities")
         .fetch_one(&st.pool)
         .await?;
-    if n == 0 {
+    if n == 0 && st.config.demo_mode {
         let name = "Ví dụ Remittance Co., Ltd. (dữ liệu minh họa)";
         sqlx::query("insert into licensed_entities (name, name_normalized, country, regulator, license_no) values ($1, $2, 'JP', 'Kanto Local Finance Bureau (ví dụ minh họa)', 'Kanto-9999 (minh họa)')")
             .bind(name)

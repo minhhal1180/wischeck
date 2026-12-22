@@ -76,6 +76,7 @@ pub struct ResultsView {
     pub cards: Vec<CardView>,
     pub meta: String,
     pub mid_line: Option<String>,
+    pub bank_line: Option<String>,
     pub notice: Option<String>,
     pub error: Option<String>,
     pub hidden_count: usize,
@@ -296,6 +297,20 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                 fmt::ago(m.captured_at, now)
             )
         }),
+        bank_line: resp.bank_reference.as_ref().map(|b| {
+            let what = match (b.receive_amount, b.pay_amount) {
+                (Some(r), _) => format!("nhận khoảng {}", fmt::vnd(r)),
+                (_, Some(p)) => format!("cần khoảng {}", fmt::foreign(p, cur)),
+                _ => String::new(),
+            };
+            format!(
+                "Đổi qua ngân hàng ({}, mua chuyển khoản 1 {} = {} đ): {}, chưa trừ phí chuyển của ngân hàng",
+                b.bank,
+                cur.code(),
+                fmt::rate(b.rate),
+                what
+            )
+        }),
         notice: match &resp.mid_rate {
             None => Some("Tạm thời chưa có tỷ giá tham chiếu nên chưa tính được phí ẩn.".into()),
             Some(m) if m.stale => Some("Tỷ giá tham chiếu đã cũ nên tạm ẩn phần phí ẩn.".into()),
@@ -314,6 +329,7 @@ fn error_view(msg: String) -> ResultsView {
         cards: vec![],
         meta: String::new(),
         mid_line: None,
+        bank_line: None,
         notice: None,
         error: Some(msg),
         hidden_count: 0,

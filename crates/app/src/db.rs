@@ -263,6 +263,29 @@ pub async fn latest_mid(pool: &PgPool, pair: &str) -> sqlx::Result<Option<MidRat
 }
 
 #[derive(Debug, Clone, FromRow)]
+pub struct BankRateRow {
+    pub bank: String,
+    pub buy_transfer: Decimal,
+    pub captured_at: DateTime<Utc>,
+}
+
+/// Tỷ giá mua chuyển khoản mới nhất của ngân hàng tham khảo, nếu không cũ hơn `since`.
+pub async fn latest_bank_rate(
+    pool: &PgPool,
+    currency: &str,
+    since: DateTime<Utc>,
+) -> sqlx::Result<Option<BankRateRow>> {
+    sqlx::query_as::<_, BankRateRow>(
+        "select bank, buy_transfer, captured_at from bank_rates
+         where currency = $1 and captured_at >= $2 order by captured_at desc limit 1",
+    )
+    .bind(currency)
+    .bind(since)
+    .fetch_optional(pool)
+    .await
+}
+
+#[derive(Debug, Clone, FromRow)]
 pub struct DailyRate {
     pub day: NaiveDate,
     pub rate: Decimal,
