@@ -103,7 +103,9 @@ Gói cài đặt là một file `wischeck-<phiên bản>-<kiến trúc>.tar.gz` 
 - [x] `deploy/wischeck-admin`: chạy `seed`, `make-admin`… với cấu hình production.
 - [x] `Dockerfile` (multi-stage) và `docker-compose.yml` (app + Postgres 16): bản demo dự phòng trên laptop (rủi ro R3).
 - [x] Workflow `release.yml`: đẩy tag `v*` thì chạy test, build release `x86_64` trên Ubuntu 24.04, đóng gói, đính vào GitHub Release.
-- [ ] Đưa repo lên GitHub (repo private) để workflow chạy được.
+- [x] Đưa repo lên GitHub (repo private) để workflow chạy được; bản `v0.1.0` build thành công.
+
+> **Tiến độ (22/12/2026):** VM Azure `40.81.24.176` (East Asia, B2ats_v2) đã chạy `setup-server.sh`. Bản `v0.1.0` đã cài: dịch vụ chạy, dữ liệu mẫu và 89 ngày tỷ giá đã nạp, admin đã cấp, sao lưu chạy thử được. Còn thiếu tên miền và Cloudflare Tunnel.
 
 ### Giai đoạn 2. Dựng máy (nửa ngày)
 - [ ] Cập nhật hệ điều hành, tạo user quản trị dùng khóa SSH, tắt đăng nhập SSH bằng mật khẩu, bật `ufw` (chỉ mở 22), bật `unattended-upgrades`, thêm 1 GB swap.
