@@ -44,10 +44,10 @@ Nguồn VM cho phương án B, theo thứ tự ưu tiên:
 
 Cấu hình tối thiểu: 1 vCPU, 1 GB RAM (thêm 1 GB swap), 10 GB đĩa, Ubuntu 24.04 LTS.
 
-> **Đã chốt (22/12/2026):**
-> - Dùng credit DigitalOcean từ GitHub Student Developer Pack. Trang của DigitalOcean ghi 100 USD, dùng trong 1 năm, chỉ cho tài khoản mới [CẦN XÁC NHẬN lúc kích hoạt].
-> - Droplet Basic x86_64, 1 vCPU / 1 GB, vùng Singapore (gần Việt Nam và Nhật). Giá khoảng 6 USD/tháng, nên credit dư cho cả đồ án.
-> - Binary build cho `x86_64` trên GitHub Actions.
+> **Cập nhật (22/12/2026):**
+> - DigitalOcean đã rời Student Pack: ưu đãi kết thúc sau 31/7/2026.
+> - Đề xuất thay thế: **Azure for Students**. Ưu đãi gồm 100 USD dùng trong 12 tháng, không cần thẻ, xác minh bằng email trường, kèm 750 giờ/tháng VM B1s (1 vCPU, 1 GiB) miễn phí trong 12 tháng [CẦN XÁC NHẬN lúc đăng ký]. Vùng Southeast Asia (Singapore), binary build cho `x86_64` trên GitHub Actions.
+> - Phương án phụ: **Heroku** trong Student Pack, 13 USD/tháng trong 24 tháng, cần thẻ. Dyno Basic (không ngủ) + Postgres Essential-0 vừa với hạn mức; có sẵn HTTPS trên subdomain `herokuapp.com`. Đĩa không lưu lâu dài, nên cache ảnh phiếu bị xóa mỗi lần khởi động lại.
 
 **Tên miền:**
 - Một subdomain cố định trên tên miền nhóm sở hữu (ví dụ `wischeck.<ten-mien>`), quản lý DNS bằng Cloudflare (gói Free).
