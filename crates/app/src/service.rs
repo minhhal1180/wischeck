@@ -119,8 +119,7 @@ fn summary_text(q: &Quote, cur: Currency) -> String {
     )
 }
 
-/// So sánh thực nhận (UC-01, UC-03).
-/// So sánh các kênh (UC-01). Kết quả tính được cache tối đa 60 giây (FR-CAL-007); mỗi lượt gọi
+/// So sánh các kênh (UC-01, UC-03). Kết quả tính được cache tối đa 60 giây (FR-CAL-007); mỗi lượt gọi
 /// vẫn nhận `comparison_id` riêng và được ghi lại khi `record = true`.
 pub async fn compare(
     st: &AppState,

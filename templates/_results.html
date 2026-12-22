@@ -34,10 +34,9 @@
     {% if let Some(d) = c.delta %}<p class="delta">{{ d }}</p>{% endif %}
   </div>
   <div class="facts">
-    <span class="hid"><svg class="icon s" style="vertical-align:-3px"><use href="#i-eyeoff"/></svg> {{ c.summary }}</span>
+    {% if let Some(s) = c.summary %}<span class="hid"><svg class="icon s" style="vertical-align:-3px"><use href="#i-eyeoff"/></svg> {{ s }}</span>{% endif %}
     <span class="num">{{ c.fee_line }} · {{ c.rate_line }}</span>
-    <span>{{ c.speed_label }} · {{ c.eta_line }}</span>
-    {% if let Some(n) = c.eta_note %}<span class="small" style="color:var(--c-warning)">{{ n }}</span>{% endif %}
+    <span title="{{ c.eta_detail }}">{{ c.eta_line }}{% if let Some(n) = c.eta_note %} · <span style="color:var(--c-warning)">{{ n }}</span>{% endif %}</span>
   </div>
   <div class="bar" aria-hidden="true"><i class="f" style="width:{{ c.bar_fee }}%"></i><i class="h" style="width:{{ c.bar_hidden }}%"></i></div>
   {% if let Some(ci) = c.cash_info %}

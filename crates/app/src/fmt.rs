@@ -75,6 +75,24 @@ pub fn when(t: DateTime<Utc>, tz: Tz) -> String {
     )
 }
 
+/// Dạng ngắn cho thẻ kết quả: `09:00 hôm nay`, `09:00 mai`, `09:00 T4 23/12`.
+pub fn when_short(t: DateTime<Utc>, now: DateTime<Utc>, tz: Tz) -> String {
+    let l = t.with_timezone(&tz);
+    let days = (l.date_naive() - now.with_timezone(&tz).date_naive()).num_days();
+    let day = match days {
+        0 => "hôm nay".to_string(),
+        1 => "mai".to_string(),
+        _ => {
+            let w = match l.weekday() {
+                Weekday::Sun => "CN".to_string(),
+                w => format!("T{}", w.number_from_monday() + 1),
+            };
+            format!("{w} {:02}/{:02}", l.day(), l.month())
+        }
+    };
+    format!("{} {day}", l.format("%H:%M"))
+}
+
 /// "Cập nhật 12 phút trước"
 pub fn ago(t: DateTime<Utc>, now: DateTime<Utc>) -> String {
     let m = (now - t).num_minutes().max(0);
@@ -106,5 +124,17 @@ mod tests {
         assert_eq!(decimal_vi(dec!(-1.5), 2), "\u{2212}1,50");
         let t = Utc.with_ymd_and_hms(2027, 6, 21, 3, 40, 0).unwrap();
         assert_eq!(when(t, chrono_tz::Asia::Tokyo), "12:40 thứ Hai 21/06");
+    }
+
+    #[test]
+    fn when_short_relative_days() {
+        let vn = chrono_tz::Asia::Ho_Chi_Minh;
+        // 2026-12-22 là thứ Ba; 10:00 giờ VN.
+        let now = Utc.with_ymd_and_hms(2026, 12, 22, 3, 0, 0).unwrap();
+        let h = chrono::Duration::hours;
+        assert_eq!(when_short(now + h(2), now, vn), "12:00 hôm nay");
+        assert_eq!(when_short(now + h(23), now, vn), "09:00 mai");
+        assert_eq!(when_short(now + h(47), now, vn), "09:00 T5 24/12");
+        assert_eq!(when_short(now + h(119), now, vn), "09:00 CN 27/12");
     }
 }

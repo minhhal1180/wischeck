@@ -53,11 +53,12 @@ pub struct CardView {
     pub method_line: String,
     pub receive: String,
     pub delta: Option<String>,
-    pub summary: String,
+    pub summary: Option<String>,
     pub fee_line: String,
     pub rate_line: String,
     pub eta_line: String,
-    pub eta_note: Option<String>,
+    pub eta_note: Option<&'static str>,
+    pub eta_detail: String,
     pub speed_label: &'static str,
     pub licensed: bool,
     pub stale: Option<String>,
@@ -134,6 +135,36 @@ fn speed_label(s: SpeedClass) -> &'static str {
     }
 }
 
+/// Nhãn ngắn cho lý do bị dời giờ (câu đầy đủ nằm ở thuộc tính `title`).
+fn delay_label(e: eta::Explanation) -> Option<&'static str> {
+    match e {
+        eta::Explanation::Normal => None,
+        eta::Explanation::AfterCutoff => Some("qua giờ chốt"),
+        eta::Explanation::SourceNonBusinessDay => Some("nghỉ ở nước gửi"),
+        eta::Explanation::PayoutNextBusinessDay => Some("ngoài giờ giải ngân VN"),
+    }
+}
+
+/// Một dòng chi phí: "Mất ~187.000 đ (phí ~81.000 đ + tỷ giá ~106.000 đ)".
+fn cost_line(r: &QuoteDto) -> Option<String> {
+    let c = r.cost.as_ref().filter(|_| r.eligible)?;
+    Some(if c.fx_markup_vnd < Decimal::ZERO {
+        format!("Tỷ giá tốt hơn thị trường {}", fmt::pct(-c.markup_pct))
+    } else if c.fee_cost_vnd.is_zero() {
+        format!(
+            "Mất {}, toàn bộ nằm trong tỷ giá",
+            fmt::approx_vnd(c.total_cost_vnd)
+        )
+    } else {
+        format!(
+            "Mất {} (phí {} + tỷ giá {})",
+            fmt::approx_vnd(c.total_cost_vnd),
+            fmt::approx_vnd(c.fee_cost_vnd),
+            fmt::approx_vnd(c.fx_markup_vnd)
+        )
+    })
+}
+
 fn ineligible_label(r: quote_engine::IneligibleReason) -> &'static str {
     use quote_engine::IneligibleReason::*;
     match r {
@@ -191,37 +222,27 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                 ),
                 receive: fmt::vnd(r.receive_amount),
                 delta: (r.eligible && r.delta_vs_best < Decimal::ZERO).then(|| match resp.mode {
-                    ModeDto::Send => {
-                        format!("Ít hơn {} so với kênh tốt nhất", fmt::vnd(-r.delta_vs_best))
+                    ModeDto::Send => format!("−{} so với #1", fmt::vnd(-r.delta_vs_best)),
+                    ModeDto::Receive => {
+                        format!("Trả thêm {} so với #1", fmt::foreign(-r.delta_vs_best, cur))
                     }
-                    ModeDto::Receive => format!(
-                        "Phải trả thêm {} so với kênh tốt nhất",
-                        fmt::foreign(-r.delta_vs_best, cur)
-                    ),
                 }),
-                summary: r.summary_text.clone(),
+                summary: cost_line(r),
                 fee_line: match resp.mode {
                     ModeDto::Send => format!("Phí {}", fmt::foreign(r.fee, cur)),
                     ModeDto::Receive => format!(
-                        "Bạn trả {} · phí {}",
+                        "Trả {} · phí {}",
                         fmt::foreign(r.pay_amount, cur),
                         fmt::foreign(r.fee, cur)
                     ),
                 },
-                rate_line: match &resp.mid_rate {
-                    Some(m) => format!(
-                        "Tỷ giá {} · thị trường {}",
-                        fmt::rate(r.rate),
-                        fmt::rate(m.rate)
-                    ),
-                    None => format!("Tỷ giá {}", fmt::rate(r.rate)),
-                },
+                rate_line: format!("Tỷ giá {}", fmt::rate(r.rate)),
                 eta_line: format!(
-                    "về {} – {} (giờ VN)",
-                    fmt::when(r.eta.earliest, eta::VN_TZ),
-                    fmt::when(r.eta.latest, eta::VN_TZ)
+                    "Về trước {}",
+                    fmt::when_short(r.eta.latest, now, eta::VN_TZ)
                 ),
-                eta_note: r.eta.delayed_by_holiday.then(|| r.eta.explanation.clone()),
+                eta_note: delay_label(r.eta.explanation_code),
+                eta_detail: r.eta.explanation.clone(),
                 speed_label: speed_label(r.eta.speed_class),
                 licensed: r.provider.licensed,
                 stale: (r.freshness.status == FreshnessStatus::Stale).then(|| {
@@ -248,9 +269,8 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
         .collect::<Vec<_>>();
     let meta = match (resp.mode, resp.benchmark_receive) {
         (ModeDto::Send, Some(b)) => format!(
-            "{} kênh · gửi {} · theo tỷ giá thị trường sẽ nhận {}",
+            "{} kênh · theo giá thị trường nhận {}",
             cards.len(),
-            fmt::foreign(resp.amount, cur),
             fmt::vnd(b)
         ),
         (ModeDto::Send, None) => format!(
@@ -269,7 +289,7 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
         meta,
         mid_line: resp.mid_rate.as_ref().map(|m| {
             format!(
-                "Tỷ giá thị trường 1 {} = {} đ · nguồn {} · {}",
+                "Thị trường: 1 {} = {} đ · {} · {}",
                 cur.code(),
                 fmt::rate(m.rate),
                 m.source,
