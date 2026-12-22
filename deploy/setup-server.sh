@@ -6,7 +6,7 @@
 # Không làm: tạo tunnel (cần token từ Cloudflare, xem deploy/README.md).
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "chạy bằng sudo" >&2; exit 1; }
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 
 echo "== Gói hệ thống"
 apt-get update -q
@@ -27,8 +27,8 @@ echo "== Tường lửa: chỉ mở SSH"
 ufw allow OpenSSH >/dev/null
 ufw --force enable >/dev/null
 
-echo "== SSH: chỉ đăng nhập bằng khóa"
-cat > /etc/ssh/sshd_config.d/90-wischeck.conf <<'CONF'
+echo "== SSH: chỉ đăng nhập bằng khóa (file 01- được đọc trước nên thắng cấu hình mặc định của cloud image)"
+cat > /etc/ssh/sshd_config.d/01-wischeck.conf <<'CONF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
