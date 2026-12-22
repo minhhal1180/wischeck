@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} — Wischeck{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <p class="small"><a href="/">← So sánh</a></p>
+  <h1 style="margin-top:8px">{{ name }}</h1>
+  <p class="muted">{{ legal_name }}</p>
+  <div class="grid2" style="margin-top:24px">
+    <div class="panel">
+      <h2>Giấy phép</h2>
+      {% for l in licenses %}
+      <div style="margin-top:12px;display:grid;gap:4px">
+        {% if l.verified %}<span class="badge b-ok" style="width:max-content"><svg class="icon"><use href="#i-shield"/></svg>Có giấy phép</span>{% else %}<span class="badge b-warn" style="width:max-content">Chưa kiểm chứng</span>{% endif %}
+        <span><b>{{ l.regulator }}</b> ({{ l.country }})</span>
+        <span class="small muted">{{ l.license_type }} · số đăng ký <span class="mono">{{ l.license_no }}</span></span>
+        <span class="small muted">Kiểm tra lần cuối: {{ l.verified_at }}</span>
+        {% if !l.source_url.is_empty() %}<a class="small" href="{{ l.source_url }}" rel="noopener" target="_blank">Tra cứu tại cơ quan quản lý</a>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="panel">
+      <h2>Hỗ trợ tiếng Việt</h2>
+      <p style="margin-top:12px">{{ vi_support }}</p>
+      {% if !website_url.is_empty() %}<p style="margin-top:12px"><a class="wc-btn wc-btn--secondary" href="{{ website_url }}" rel="noopener" target="_blank">Website<svg class="icon"><use href="#i-out"/></svg></a></p>{% endif %}
+    </div>
+  </div>
+  <h2 style="margin-top:32px">Sản phẩm</h2>
+  <div class="scroll" style="margin-top:12px"><table>
+    <thead><tr><th>Hành lang</th><th>Nộp → nhận</th><th>Cách thu phí</th><th>Hạn mức</th><th>Nộp tiền mặt</th></tr></thead>
+    <tbody>
+      {% for p in products %}
+      <tr><td class="mono">{{ p.corridor }}</td><td>{{ p.method_line }}</td><td>{{ p.fee_mode }}</td><td class="num">{{ p.limits }}</td><td class="small">{% if let Some(ci) = p.cash_info %}{{ ci }}{% else %}—{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div></section>
+{% endblock %}

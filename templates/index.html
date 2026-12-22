@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block nav_compare %}aria-current="page"{% endblock %}
+{% block content %}
+<div class="hero">
+  <div class="wrap">
+    <div class="intro">
+      <h1>Người nhà nhận được bao nhiêu?</h1>
+      <p>So sánh theo số tiền về tới tay người nhận, đã trừ phí và phần chênh lệch tỷ giá mà ứng dụng không ghi ra.</p>
+    </div>
+    <div class="app">
+      <form class="panel" id="cmp" action="/so-sanh" method="get"
+            hx-get="/so-sanh" hx-target="#results" hx-swap="innerHTML" hx-push-url="true"
+            hx-trigger="submit, change, input changed delay:400ms from:#amt">
+        {% if corridors.len() > 1 %}
+        <div class="field">
+          <label class="lb" for="corridor">Chuyển từ</label>
+          <select class="inp" id="corridor" name="corridor">
+            {% for (code, label, sel) in corridors %}<option value="{{ code }}" {% if *sel %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        {% else %}
+          {% for (code, _label, _sel) in corridors %}<input type="hidden" name="corridor" value="{{ code }}">{% endfor %}
+        {% endif %}
+
+        <fieldset class="field">
+          <legend class="lb">Bạn muốn nhập</legend>
+          <div class="seg">
+            <input type="radio" name="mode" id="mode-send" value="SEND" {% if mode_send %}checked{% endif %}><label for="mode-send">Tôi gửi</label>
+            <input type="radio" name="mode" id="mode-recv" value="RECEIVE" {% if !mode_send %}checked{% endif %}><label for="mode-recv">Nhà tôi nhận</label>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label class="lb" for="amt">{% if mode_send %}Số tiền gửi{% else %}Số tiền người nhà nhận{% endif %}</label>
+          <div class="money"><input id="amt" name="amount" inputmode="decimal" autocomplete="off" value="{{ amount }}"><span>{{ currency_code }}</span></div>
+          {% if mode_send %}
+          <div class="quick">
+            {% for (v, label) in quick %}<button type="button" class="chip" data-v="{{ v }}">{{ label }}</button>{% endfor %}
+          </div>
+          {% endif %}
+        </div>
+
+        <fieldset class="field">
+          <legend class="lb">Cách nộp tiền</legend>
+          <div class="chips">
+            {% for c in pay_in %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}" {% if c.checked %}checked{% endif %}><label for="{{ c.id }}"><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
+          </div>
+        </fieldset>
+        <fieldset class="field">
+          <legend class="lb">Người nhà nhận qua</legend>
+          <div class="chips">
+            {% for c in payout %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}" {% if c.checked %}checked{% endif %}><label for="{{ c.id }}"><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
+          </div>
+        </fieldset>
+        <fieldset class="field">
+          <legend class="lb">Tốc độ</legend>
+          <div class="chips">
+            {% for c in speed %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}" {% if c.checked %}checked{% endif %}><label for="{{ c.id }}"><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
+          </div>
+        </fieldset>
+        <label class="ck small"><input type="checkbox" class="sw-t" id="promos" name="promos" value="on" {% if apply_promos %}checked{% endif %}>Áp dụng ưu đãi người mới</label>
+        <button class="wc-btn wc-btn--primary wc-btn--lg full" type="submit" style="margin-top:12px">So sánh</button>
+      </form>
+
+      <section aria-labelledby="res-h">
+        <div class="rhead"><h2 id="res-h">Kết quả</h2></div>
+        <div id="results" aria-live="polite">{% include "_results.html" %}</div>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+{
+  const amt = document.getElementById("amt");
+  const fmt = new Intl.NumberFormat("vi-VN");
+  amt.addEventListener("input", () => {
+    const raw = amt.value.replace(/[^\d]/g, "");
+    if (raw && amt.dataset.cur !== "1") amt.value = fmt.format(Number(raw));
+  });
+  document.querySelectorAll(".quick .chip").forEach(b => b.addEventListener("click", () => {
+    amt.value = b.dataset.v;
+    amt.dispatchEvent(new Event("input", { bubbles: true }));
+    document.getElementById("cmp").requestSubmit();
+  }));
+  document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", () => {
+    window.location = "/?" + new URLSearchParams(new FormData(document.getElementById("cmp"))).toString();
+  }));
+}
+</script>
+{% endblock %}

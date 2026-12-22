@@ -1,0 +1,168 @@
+//! Job nền chạy trong cùng tiến trình (SRS §10): kéo tỷ giá thị trường, chế độ demo.
+
+use crate::db;
+use crate::state::AppState;
+use anyhow::{bail, Context};
+use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
+use rust_decimal::Decimal;
+use std::str::FromStr;
+
+pub fn spawn(st: AppState) {
+    if st.config.fx_poll_enabled {
+        let s = st.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+            loop {
+                tick.tick().await;
+                match poll_fx(&s).await {
+                    Ok(n) => tracing::info!(inserted = n, "fx.poll xong"),
+                    Err(e) => tracing::warn!(error = %e, "fx.poll lỗi"),
+                }
+            }
+        });
+    }
+    if st.config.demo_mode {
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(600));
+            loop {
+                tick.tick().await;
+                if let Err(e) = demo_refresh_provider_rates(&st).await {
+                    tracing::warn!(error = %e, "demo.refresh lỗi");
+                }
+            }
+        });
+    }
+}
+
+fn json_decimal(v: &serde_json::Value) -> anyhow::Result<Decimal> {
+    // Đọc số JSON qua chuỗi để không dùng số thực trong mã của dự án (CON-02).
+    let s = v.to_string();
+    Decimal::from_str(s.trim_matches('"'))
+        .or_else(|_| Decimal::from_scientific(s.trim_matches('"')))
+        .with_context(|| format!("không đọc được số {s}"))
+}
+
+/// Nguồn chính: open.er-api.com (miễn phí, cập nhật hằng ngày). Dự phòng: fawazahmed0/currency-api.
+async fn fetch_latest(
+    st: &AppState,
+    cur: &str,
+) -> anyhow::Result<(Decimal, DateTime<Utc>, &'static str)> {
+    let primary = async {
+        let v: serde_json::Value = st
+            .http
+            .get(format!("https://open.er-api.com/v6/latest/{cur}"))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        if v["result"] != "success" {
+            bail!("open.er-api trả result={}", v["result"]);
+        }
+        let rate = json_decimal(&v["rates"]["VND"])?;
+        let ts = v["time_last_update_unix"]
+            .as_i64()
+            .and_then(|s| Utc.timestamp_opt(s, 0).single())
+            .unwrap_or_else(Utc::now);
+        Ok::<_, anyhow::Error>((rate, ts, "open.er-api.com"))
+    }
+    .await;
+    match primary {
+        Ok(x) => Ok(x),
+        Err(e) => {
+            tracing::warn!(error = %e, "nguồn chính lỗi, chuyển sang nguồn dự phòng");
+            let lc = cur.to_lowercase();
+            let v: serde_json::Value = st
+                .http
+                .get(format!("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{lc}.json"))
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?;
+            let rate = json_decimal(&v[&lc]["vnd"])?;
+            Ok((
+                rate,
+                Utc::now()
+                    .with_minute(0)
+                    .and_then(|t| t.with_second(0))
+                    .unwrap_or_else(Utc::now),
+                "currency-api",
+            ))
+        }
+    }
+}
+
+/// FR-RATE-001: kéo tỷ giá thị trường cho mọi hành lang đang hoạt động.
+pub async fn poll_fx(st: &AppState) -> anyhow::Result<usize> {
+    let mut inserted = 0;
+    for c in db::corridors(&st.pool).await? {
+        let (rate, ts, source) = fetch_latest(st, &c.source_currency).await?;
+        if db::insert_mid(&st.pool, &c.pair(), ts, rate, source).await? {
+            inserted += 1;
+        }
+    }
+    db::refresh_daily(&st.pool).await?;
+    Ok(inserted)
+}
+
+/// FR-RATE-001b: nạp ngược lịch sử `days` ngày từ fawazahmed0/currency-api (có bản theo ngày).
+pub async fn backfill(st: &AppState, days: i64) -> anyhow::Result<usize> {
+    let mut inserted = 0;
+    let today = Utc::now().date_naive();
+    for c in db::corridors(&st.pool).await? {
+        let lc = c.source_currency.to_lowercase();
+        for back in (1..=days).rev() {
+            let d: NaiveDate = today - Duration::days(back);
+            let url = format!(
+                "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@{}/v1/currencies/{lc}.json",
+                d.format("%Y-%m-%d")
+            );
+            let res = async {
+                let v: serde_json::Value = st
+                    .http
+                    .get(&url)
+                    .send()
+                    .await?
+                    .error_for_status()?
+                    .json()
+                    .await?;
+                json_decimal(&v[&lc]["vnd"])
+            }
+            .await;
+            match res {
+                Ok(rate) => {
+                    // Gán vào 23:00 giờ VN của ngày đó để làm giá đóng cửa.
+                    let ts = Utc.from_utc_datetime(&d.and_hms_opt(16, 0, 0).expect("time"));
+                    if db::insert_mid(&st.pool, &c.pair(), ts, rate, "currency-api (lịch sử)")
+                        .await?
+                    {
+                        inserted += 1;
+                    }
+                }
+                Err(e) => tracing::warn!(date = %d, error = %e, "backfill: bỏ qua ngày"),
+            }
+        }
+    }
+    db::refresh_daily(&st.pool).await?;
+    Ok(inserted)
+}
+
+/// FR-ING-007 (rút gọn): ở chế độ demo, đóng dấu lại tỷ giá nhà cung cấp mỗi 10 phút để dữ liệu mẫu
+/// không bị coi là cũ, với dao động nhỏ có tính quyết định (không dùng số ngẫu nhiên).
+pub async fn demo_refresh_provider_rates(st: &AppState) -> anyhow::Result<u64> {
+    let now = Utc::now();
+    let step = i64::from(now.minute() / 10 % 5) - 2; // −2..2
+    let jitter = Decimal::new(step, 2); // ±0,02 đ
+    let r = sqlx::query(
+        "insert into provider_rates (product_id, captured_at, min_amount, rate, source)
+         select distinct on (product_id, min_amount) product_id, $1, min_amount, rate + $2, 'SIMULATED'
+         from provider_rates where status = 'PUBLISHED'
+         order by product_id, min_amount, captured_at desc",
+    )
+    .bind(now)
+    .bind(jitter)
+    .execute(&st.pool)
+    .await?;
+    Ok(r.rows_affected())
+}

@@ -1,0 +1,1867 @@
+openapi: 3.1.0
+info:
+  title: Wischeck API
+  version: 1.0.0-draft
+  summary: Nền tảng so sánh chi phí chuyển tiền kiều hối về Việt Nam
+  description: |
+    Hợp đồng API **nội bộ** của web app Wischeck — đồ án tốt nghiệp (Rust/axum, 1 binary).
+    API chạy cùng origin với trang HTML (Askama + htmx); không công bố cho bên thứ ba.
+    Mỗi operation có `x-phase`: P1 (lõi), P2 (mở rộng), P3 (tùy chọn), HPT (hướng phát triển — không triển khai).
+    Spec runtime được sinh bởi `utoipa`; CI kiểm tra spec runtime khớp với file này.
+
+    **Quy ước tiền tệ:** mọi số tiền và tỷ giá là chuỗi thập phân (DecimalString).
+    Các trường `*_pct` là giá trị phần trăm (ví dụ "1.5000" = 1,5%).
+  contact:
+    name: Wischeck Engineering
+servers:
+  - url: http://localhost:8080/api
+    description: Chạy cục bộ (docker compose)
+  - url: https://{domain}/api
+    description: Bản triển khai (free tier)
+    variables:
+      domain:
+        default: wischeck.example.com
+tags:
+  - name: catalog
+  - name: quotes
+  - name: rates
+  - name: tools
+  - name: promos
+  - name: trust
+  - name: community
+  - name: auth
+  - name: me
+  - name: alerts
+  - name: reminders
+  - name: recipient
+  - name: records
+  - name: webhooks
+  - name: partner-portal
+  - name: admin
+
+paths:
+  # ---------------- Catalog ----------------
+  /v1/corridors:
+    get:
+      tags: [catalog]
+      operationId: listCorridors
+      x-phase: P1
+      summary: Danh sách hành lang đang hoạt động
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Corridor' }
+  /v1/providers:
+    get:
+      tags: [catalog]
+      operationId: listProviders
+      x-phase: P1
+      parameters:
+        - { name: corridor, in: query, schema: { type: string }, example: JP-VN-JPY-VND }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProviderSummary' }
+  /v1/providers/{slug}:
+    get:
+      tags: [catalog]
+      operationId: getProvider
+      x-phase: P1
+      parameters:
+        - $ref: '#/components/parameters/ProviderSlug'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProviderDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------- Quotes ----------------
+  /v1/quotes/compare:
+    post:
+      tags: [quotes]
+      operationId: compareQuotes
+      x-phase: P1
+      summary: So sánh theo số tiền thực nhận (F01, F02)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompareRequest' }
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Data-Version: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompareResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DataUnavailable' }
+  /v1/comparisons/{id}:
+    get:
+      tags: [quotes]
+      operationId: getComparison
+      x-phase: P1
+      summary: Mở lại lượt so sánh (tính lại với dữ liệu mới nhất)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompareResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/out/{product_id}:
+    get:
+      tags: [quotes]
+      operationId: clickOut
+      x-phase: P1
+      summary: Ghi nhận click-out và chuyển hướng tới nhà cung cấp
+      parameters:
+        - { name: product_id, in: path, required: true, schema: { $ref: '#/components/schemas/Ulid' } }
+        - { name: cid, in: query, required: false, schema: { $ref: '#/components/schemas/Ulid' } }
+      responses:
+        '302':
+          description: Redirect
+          headers:
+            Location: { schema: { type: string, format: uri } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/price-reports:
+    post:
+      tags: [quotes]
+      operationId: createPriceReport
+      x-phase: P1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PriceReportRequest' }
+      responses:
+        '202': { description: Accepted }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  # ---------------- Rates ----------------
+  /v1/rates/mid:
+    get:
+      tags: [rates]
+      operationId: getMidRate
+      x-phase: P1
+      parameters:
+        - $ref: '#/components/parameters/Pair'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MidRate' }
+  /v1/rates/mid/history:
+    get:
+      tags: [rates]
+      operationId: getMidRateHistory
+      x-phase: P1
+      parameters:
+        - $ref: '#/components/parameters/Pair'
+        - { name: range, in: query, required: true, schema: { type: string, enum: ['7d', '30d', '90d'] } }
+        - { name: interval, in: query, schema: { type: string, enum: ['1h', '1d'] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RateHistory' }
+  /v1/rates/best-history:
+    get:
+      tags: [rates]
+      operationId: getBestQuoteHistory
+      x-phase: P1
+      parameters:
+        - { name: corridor, in: query, required: true, schema: { type: string } }
+        - { name: range, in: query, required: true, schema: { type: string, enum: ['7d', '30d', '90d'] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RateHistory' }
+  /v1/rates/trend:
+    get:
+      tags: [rates]
+      operationId: getRateTrend
+      x-phase: P2
+      parameters:
+        - $ref: '#/components/parameters/Pair'
+        - { name: window, in: query, schema: { type: string, enum: ['30d', '90d'], default: '30d' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trend' }
+  /v1/insights/send-day:
+    get:
+      tags: [rates]
+      operationId: getSendDayInsight
+      x-phase: P3
+      parameters:
+        - { name: corridor, in: query, required: true, schema: { type: string } }
+        - { name: amount, in: query, required: true, schema: { $ref: '#/components/schemas/DecimalString' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [best_today, best_yesterday, delta_vnd]
+                properties:
+                  best_today: { $ref: '#/components/schemas/BestQuoteRef' }
+                  best_yesterday: { $ref: '#/components/schemas/BestQuoteRef' }
+                  delta_vnd: { $ref: '#/components/schemas/DecimalString' }
+                  headline: { type: string, example: 'Gửi hôm nay lời hơn hôm qua khoảng 180.000đ' }
+                  trend: { $ref: '#/components/schemas/Trend' }
+
+  # ---------------- Tools ----------------
+  /v1/tools/batch-vs-single:
+    post:
+      tags: [tools]
+      operationId: batchVsSingle
+      x-phase: P2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [corridor, total_amount, period_months]
+              properties:
+                corridor: { type: string }
+                total_amount: { $ref: '#/components/schemas/DecimalString' }
+                period_months: { type: integer, minimum: 1, maximum: 24 }
+                frequencies: { type: array, items: { type: integer, minimum: 1 } }
+                filters: { $ref: '#/components/schemas/Filters' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  assumption: { type: string }
+                  options:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        transfers: { type: integer }
+                        amount_each: { $ref: '#/components/schemas/DecimalString' }
+                        best_provider: { type: string }
+                        cost_each_vnd: { $ref: '#/components/schemas/DecimalString' }
+                        total_cost_vnd: { $ref: '#/components/schemas/DecimalString' }
+                        saving_vs_baseline_vnd: { $ref: '#/components/schemas/DecimalString' }
+                  warnings: { type: array, items: { type: string } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /v1/tools/split-transfer:
+    post:
+      tags: [tools]
+      operationId: splitTransfer
+      x-phase: P2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [corridor, amount]
+              properties:
+                corridor: { type: string }
+                amount: { $ref: '#/components/schemas/DecimalString' }
+                max_parts: { type: integer, minimum: 1, maximum: 3, default: 3 }
+                filters: { $ref: '#/components/schemas/Filters' }
+                apply_promos: { type: boolean, default: false }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SplitResponse' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /v1/tools/salary-convert:
+    post:
+      tags: [tools]
+      operationId: salaryConvert
+      x-phase: P2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [country, currency, base_hourly, corridor]
+              properties:
+                country: { type: string, enum: [JP, KR, TW, US, DE, AU] }
+                currency: { type: string }
+                base_hourly: { $ref: '#/components/schemas/DecimalString' }
+                regular_hours: { $ref: '#/components/schemas/DecimalString' }
+                overtime:
+                  type: array
+                  items:
+                    type: object
+                    required: [kind, hours]
+                    properties:
+                      kind: { type: string, enum: [REGULAR_OT, LATE_NIGHT, HOLIDAY, LATE_NIGHT_OT] }
+                      hours: { $ref: '#/components/schemas/DecimalString' }
+                multipliers_override:
+                  type: [object, 'null']
+                  additionalProperties: { $ref: '#/components/schemas/DecimalString' }
+                bonus: { $ref: '#/components/schemas/DecimalString' }
+                corridor: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  gross: { $ref: '#/components/schemas/DecimalString' }
+                  breakdown: { type: array, items: { type: object } }
+                  gross_vnd_mid: { $ref: '#/components/schemas/DecimalString' }
+                  best_receive_vnd: { $ref: '#/components/schemas/DecimalString' }
+                  best_provider: { type: string }
+                  note: { type: string }
+  /v1/quote-cards:
+    post:
+      tags: [tools]
+      operationId: createQuoteCard
+      x-phase: P2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comparison_id, product_id]
+              properties:
+                comparison_id: { $ref: '#/components/schemas/Ulid' }
+                product_id: { $ref: '#/components/schemas/Ulid' }
+                recipient_label: { type: string, maxLength: 30 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  image_url: { type: string, format: uri }
+                  share_url: { type: string, format: uri }
+                  width: { type: integer }
+                  height: { type: integer }
+                  expires_at: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------- Promos ----------------
+  /v1/promos:
+    get:
+      tags: [promos]
+      operationId: listPromos
+      x-phase: P3
+      parameters:
+        - { name: corridor, in: query, schema: { type: string } }
+        - { name: provider, in: query, schema: { type: string } }
+        - { name: new_customer, in: query, schema: { type: boolean } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Promo' } }
+  /v1/promos/{id}/feedback:
+    post:
+      tags: [promos]
+      operationId: promoFeedback
+      x-phase: P3
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [works]
+              properties:
+                works: { type: boolean }
+                comment: { type: string, maxLength: 300 }
+      responses:
+        '202': { description: Accepted }
+
+  # ---------------- Trust ----------------
+  /v1/guides:
+    get:
+      tags: [trust]
+      operationId: listGuides
+      x-phase: P3
+      parameters:
+        - { name: provider, in: query, schema: { type: string } }
+        - { name: country, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/GuideSummary' } }
+  /v1/guides/{slug}:
+    get:
+      tags: [trust]
+      operationId: getGuide
+      x-phase: P3
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guide' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/checks/documents:
+    post:
+      tags: [trust]
+      operationId: checkDocuments
+      x-phase: HPT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [country, purpose, amount, currency]
+              properties:
+                country: { type: string }
+                provider: { type: string }
+                purpose: { type: string, enum: [FAMILY_SUPPORT, DEBT_REPAYMENT, SAVINGS, PROPERTY, TUITION, MEDICAL, OTHER] }
+                amount: { $ref: '#/components/schemas/DecimalString' }
+                currency: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        native_name: { type: string, example: 給与明細 }
+                        requirement: { type: string, enum: [REQUIRED, OFTEN_ASKED, RECOMMENDED] }
+                        description: { type: string }
+                  tips: { type: array, items: { type: string } }
+                  disclaimer: { type: string }
+  /v1/checks/scam:
+    post:
+      tags: [trust]
+      operationId: checkScam
+      x-phase: P3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string, minLength: 3, maxLength: 300 }
+                type: { type: string, enum: [AUTO, URL, PHONE, BANK_ACCOUNT, ORG_NAME], default: AUTO }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScamCheckResult' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/scam-reports:
+    post:
+      tags: [trust]
+      operationId: createScamReport
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value, type, description]
+              properties:
+                value: { type: string }
+                type: { type: string, enum: [URL, PHONE, BANK_ACCOUNT, ORG_NAME] }
+                description: { type: string, maxLength: 1000 }
+                evidence_keys: { type: array, items: { type: string } }
+      responses:
+        '202': { description: Accepted }
+
+  # ---------------- Reviews & Community ----------------
+  /v1/providers/{slug}/reviews:
+    get:
+      tags: [community]
+      operationId: listReviews
+      x-phase: HPT
+      parameters:
+        - $ref: '#/components/parameters/ProviderSlug'
+        - { name: verified_only, in: query, schema: { type: boolean } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      aggregate: { $ref: '#/components/schemas/ReviewAggregate' }
+                      data: { type: array, items: { $ref: '#/components/schemas/Review' } }
+    post:
+      tags: [community]
+      operationId: createReview
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      parameters:
+        - $ref: '#/components/parameters/ProviderSlug'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Review' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/reviews/{id}/proof-upload-url:
+    post:
+      tags: [community]
+      operationId: reviewProofUploadUrl
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content_type, size_bytes]
+              properties:
+                content_type: { type: string, enum: [image/jpeg, image/png, image/heic] }
+                size_bytes: { type: integer, maximum: 8388608 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadUrl' }
+  /v1/reviews/{id}/proof:
+    post:
+      tags: [community]
+      operationId: confirmReviewProof
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upload_key]
+              properties:
+                upload_key: { type: string }
+      responses:
+        '202': { description: OCR và kiểm duyệt đã được xếp hàng }
+  /v1/community/questions:
+    get:
+      tags: [community]
+      operationId: listQuestions
+      x-phase: HPT
+      parameters:
+        - { name: market, in: query, schema: { $ref: '#/components/schemas/Market' } }
+        - { name: tag, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Question' } }
+    post:
+      tags: [community]
+      operationId: createQuestion
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [market, title, body]
+              properties:
+                market: { $ref: '#/components/schemas/Market' }
+                title: { type: string, maxLength: 150 }
+                body: { type: string, maxLength: 5000 }
+                tags: { type: array, items: { type: string }, maxItems: 5 }
+      responses:
+        '201':
+          description: Created (status có thể là PENDING_MODERATION)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Question' }
+
+  # ---------------- Auth ----------------
+  /v1/auth/otp/request:
+    post:
+      tags: [auth]
+      operationId: requestOtp
+      x-phase: P2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: OTP đã được gửi (luôn trả 202 để tránh dò email) }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/auth/otp/verify:
+    post:
+      tags: [auth]
+      operationId: verifyOtp
+      x-phase: P2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '204':
+          description: Đăng nhập thành công
+          headers:
+            Set-Cookie: { schema: { type: string }, description: 'wc_session=…; HttpOnly; Secure; SameSite=Lax' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /v1/auth/oauth/{provider}/start:
+    get:
+      tags: [auth]
+      operationId: oauthStart
+      x-phase: P2
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google] }, description: 'Chỉ Google trong đồ án; facebook/zalo/line/apple là HPT' }
+        - { name: redirect, in: query, required: false, schema: { type: string }, description: Đường dẫn nội bộ quay về sau khi đăng nhập }
+      responses:
+        '302': { description: Redirect tới nhà cung cấp danh tính }
+  /v1/auth/csrf:
+    get:
+      tags: [auth]
+      operationId: getCsrfToken
+      x-phase: P2
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  csrf_token: { type: string }
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '204': { description: No Content }
+
+  # ---------------- Me ----------------
+  /v1/me:
+    get:
+      tags: [me]
+      operationId: getMe
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+    patch:
+      tags: [me]
+      operationId: updateMe
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string, maxLength: 50 }
+                country_of_residence: { type: string }
+                timezone: { type: string, example: Asia/Tokyo }
+                locale: { type: string, example: vi }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+    delete:
+      tags: [me]
+      operationId: deleteMe
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '202': { description: Đã lên lịch xóa (≤ 30 ngày) }
+  /v1/me/channels:
+    get:
+      tags: [me]
+      operationId: listChannels
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Channel' } }
+  /v1/me/channels/{kind}/link:
+    post:
+      tags: [me]
+      operationId: createChannelLink
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      parameters:
+        - { name: kind, in: path, required: true, schema: { $ref: '#/components/schemas/ChannelKind' } }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind: { $ref: '#/components/schemas/ChannelKind' }
+                  deeplink: { type: string, format: uri }
+                  qr_png_url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+  /v1/me/channels/{id}:
+    delete:
+      tags: [me]
+      operationId: deleteChannel
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '204': { description: No Content }
+
+  # ---------------- Alerts ----------------
+  /v1/me/alerts:
+    get:
+      tags: [alerts]
+      operationId: listAlerts
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+    post:
+      tags: [alerts]
+      operationId: createAlert
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alert' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /v1/me/alerts/{id}:
+    patch:
+      tags: [alerts]
+      operationId: updateAlert
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [ACTIVE, PAUSED] }
+                params: { type: object }
+                channel_ids: { type: array, items: { $ref: '#/components/schemas/Ulid' } }
+                quiet_hours: { $ref: '#/components/schemas/QuietHours' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alert' }
+    delete:
+      tags: [alerts]
+      operationId: deleteAlert
+      x-phase: P2
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '204': { description: No Content }
+
+  # ---------------- Reminders ----------------
+  /v1/me/reminders:
+    get:
+      tags: [reminders]
+      operationId: listReminders
+      x-phase: P3
+      security: [ { cookieAuth: [] } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Reminder' } }
+    post:
+      tags: [reminders]
+      operationId: createReminder
+      x-phase: P3
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReminderInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reminder' }
+  /v1/me/reminders/{id}/complete:
+    post:
+      tags: [reminders]
+      operationId: completeReminderPeriod
+      x-phase: P3
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '204': { description: No Content }
+
+  # ---------------- Recipient View ----------------
+  /v1/me/recipient-links:
+    post:
+      tags: [recipient]
+      operationId: createRecipientLink
+      x-phase: P3
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, submitted_at]
+              properties:
+                product_id: { $ref: '#/components/schemas/Ulid' }
+                submitted_at: { type: string, format: date-time }
+                expected_vnd: { $ref: '#/components/schemas/DecimalString' }
+                show_amount: { type: boolean, default: false }
+                recipient_label: { type: string, maxLength: 30 }
+                ttl_days: { type: integer, minimum: 1, maximum: 30, default: 7 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { $ref: '#/components/schemas/Ulid' }
+                  url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+  /v1/r/{token}:
+    get:
+      tags: [recipient]
+      operationId: getRecipientView
+      x-phase: P3
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, minLength: 22 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecipientView' }
+        '410': { $ref: '#/components/responses/Gone' }
+  /v1/r/{token}/received:
+    post:
+      tags: [recipient]
+      operationId: confirmReceived
+      x-phase: P3
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: No Content }
+        '410': { $ref: '#/components/responses/Gone' }
+
+  # ---------------- Records (HPT) ----------------
+  /v1/me/transfers:
+    get:
+      tags: [records]
+      operationId: listTransfers
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      parameters:
+        - { name: year, in: query, schema: { type: integer } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Transfer' } }
+    post:
+      tags: [records]
+      operationId: createTransfer
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transfer' }
+  /v1/me/tax/summary:
+    get:
+      tags: [records]
+      operationId: getTaxSummary
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      parameters:
+        - { name: country, in: query, required: true, schema: { type: string, enum: [JP] } }
+        - { name: year, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  year: { type: integer }
+                  dependents:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        dependent_id: { $ref: '#/components/schemas/Ulid' }
+                        label: { type: string }
+                        total_sent: { $ref: '#/components/schemas/DecimalString' }
+                        currency: { type: string }
+                        threshold: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+                        meets_threshold: { type: [boolean, 'null'] }
+                        transfer_count: { type: integer }
+                  disclaimer: { type: string }
+
+  # ---------------- Webhooks ----------------
+  /v1/webhooks/telegram:
+    post:
+      tags: [webhooks]
+      operationId: telegramWebhook
+      x-phase: P2
+      parameters:
+        - { name: X-Telegram-Bot-Api-Secret-Token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK }
+  /v1/webhooks/line:
+    post:
+      tags: [webhooks]
+      operationId: lineWebhook
+      x-phase: HPT
+      parameters:
+        - { name: X-Line-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK }
+  /v1/webhooks/zalo:
+    post:
+      tags: [webhooks]
+      operationId: zaloWebhook
+      x-phase: HPT
+      description: Header chữ ký [CẦN XÁC NHẬN theo tài liệu Zalo OA hiện hành]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK }
+  /v1/webhooks/messenger:
+    get:
+      tags: [webhooks]
+      operationId: messengerVerify
+      x-phase: HPT
+      parameters:
+        - { name: hub.mode, in: query, schema: { type: string } }
+        - { name: hub.verify_token, in: query, schema: { type: string } }
+        - { name: hub.challenge, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Trả lại hub.challenge }
+    post:
+      tags: [webhooks]
+      operationId: messengerWebhook
+      x-phase: HPT
+      parameters:
+        - { name: X-Hub-Signature-256, in: header, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: OK }
+
+  # ---------------- Partner portal (trong web app, vai trò PARTNER) ----------------
+  /v1/partner-portal/stats:
+    get:
+      tags: [partner-portal]
+      operationId: partnerPortalStats
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        impressions: { type: integer }
+                        avg_rank: { type: number }
+                        click_outs: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/partner-portal/reviews/{id}/reply:
+    post:
+      tags: [partner-portal]
+      operationId: partnerPortalReplyReview
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 1000 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  review_id: { $ref: '#/components/schemas/Ulid' }
+                  reply: { type: string }
+                  editable_until: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------- Admin (tiêu biểu) ----------------
+  /admin/v1/products/{id}/fee-schedules:
+    post:
+      tags: [admin]
+      operationId: adminCreateFeeSchedule
+      x-phase: P1
+      security: [ { cookieAuth: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [valid_from, tiers]
+              properties:
+                valid_from: { type: string, format: date-time }
+                tiers: { type: array, items: { $ref: '#/components/schemas/FeeTier' }, minItems: 1 }
+      responses:
+        '201': { description: Created (chờ duyệt nếu vi phạm BR-19) }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/v1/provider-rates:
+    get:
+      tags: [admin]
+      operationId: adminListProviderRates
+      x-phase: P1
+      security: [ { cookieAuth: [] } ]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [PUBLISHED, QUARANTINED, REJECTED] } }
+      responses:
+        '200': { description: OK }
+  /admin/v1/moderation/{type}/{id}/decision:
+    post:
+      tags: [admin]
+      operationId: adminModerate
+      x-phase: HPT
+      security: [ { cookieAuth: [] } ]
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, enum: [review, question, answer, scam_report] } }
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT] }
+                reason_code: { type: string }
+                note: { type: string }
+      responses:
+        '204': { description: No Content }
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: wc_session
+      description: Cookie phiên phía server (HttpOnly, Secure, SameSite=Lax). Request ghi phải kèm header X-CSRF-Token.
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Ulid' }
+    ProviderSlug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z0-9-]+$' }
+    Pair:
+      name: pair
+      in: query
+      required: true
+      schema: { type: string, pattern: '^[A-Z]{3}-[A-Z]{3}$' }
+      example: JPY-VND
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, format: uuid }
+
+  responses:
+    NotFound:
+      description: Không tìm thấy
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Validation:
+      description: Dữ liệu không hợp lệ / vượt giới hạn nghiệp vụ
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: Chưa xác thực
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Không đủ quyền
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Xung đột
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Gone:
+      description: Đã hết hạn hoặc bị thu hồi
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Vượt rate limit
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    DataUnavailable:
+      description: Không có dữ liệu khả dụng
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Ulid:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    DecimalString:
+      type: string
+      pattern: '^-?[0-9]+(\.[0-9]+)?$'
+      description: Số thập phân dạng chuỗi (parse bằng rust_decimal)
+      example: '171.30'
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, GONE, VALIDATION_FAILED, LIMIT_EXCEEDED, RATE_LIMITED, DATA_UNAVAILABLE, INTERNAL]
+        detail: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              code: { type: string }
+              message: { type: string }
+        trace_id: { type: string }
+    Page:
+      type: object
+      properties:
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
+    Market:
+      type: string
+      enum: [JP, KR, TW, WEST]
+    PayInMethod:
+      type: string
+      enum: [BANK_TRANSFER, DEBIT_CARD, CREDIT_CARD, CONVENIENCE_STORE, ATM_CASH, LOCAL_EWALLET]
+    PayoutMethod:
+      type: string
+      enum: [VN_BANK_ACCOUNT, MOMO, ZALOPAY, OTHER_EWALLET, CASH_PICKUP, HOME_DELIVERY]
+    SpeedClass:
+      type: string
+      enum: [INSTANT, SAME_DAY, ONE_TO_THREE_DAYS]
+    ChannelKind:
+      type: string
+      enum: [TELEGRAM, LINE, ZALO, MESSENGER, EMAIL]
+    Corridor:
+      type: object
+      required: [code, source_country, source_currency, target_currency]
+      properties:
+        code: { type: string, example: JP-VN-JPY-VND }
+        source_country: { type: string, example: JP }
+        source_currency: { type: string, example: JPY }
+        target_currency: { type: string, example: VND }
+        default_amount: { $ref: '#/components/schemas/DecimalString' }
+        amount_step: { $ref: '#/components/schemas/DecimalString' }
+    License:
+      type: object
+      properties:
+        country: { type: string }
+        regulator: { type: string }
+        license_type: { type: string }
+        license_no: { type: string }
+        status: { type: string, enum: [VERIFIED, PENDING, REVOKED, EXPIRED] }
+        verified_at: { type: string, format: date-time }
+        source_url: { type: string, format: uri }
+    ProviderSummary:
+      type: object
+      required: [slug, name, licensed]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        logo_url: { type: string, format: uri }
+        licensed: { type: boolean }
+        rating: { type: [number, 'null'] }
+    ProviderDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProviderSummary'
+        - type: object
+          properties:
+            legal_name: { type: string }
+            website: { type: string, format: uri }
+            licenses: { type: array, items: { $ref: '#/components/schemas/License' } }
+            vi_support:
+              type: object
+              properties:
+                channels: { type: array, items: { type: string } }
+                hours: { type: string }
+            products: { type: array, items: { $ref: '#/components/schemas/Product' } }
+    Product:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        corridor: { type: string }
+        pay_in_method: { $ref: '#/components/schemas/PayInMethod' }
+        payout_method: { $ref: '#/components/schemas/PayoutMethod' }
+        payout_partner: { type: string }
+        fee_mode: { type: string, enum: [DEDUCTED, ON_TOP] }
+        min_amount: { $ref: '#/components/schemas/DecimalString' }
+        max_amount: { $ref: '#/components/schemas/DecimalString' }
+        daily_limit: { $ref: '#/components/schemas/DecimalString' }
+        monthly_limit: { $ref: '#/components/schemas/DecimalString' }
+        operates_weekend: { type: boolean }
+        cash_payin_info:
+          type: [object, 'null']
+          description: Cách nộp tiền mặt (chuỗi cửa hàng/ATM, giờ, khung giờ miễn phí) dạng văn bản — FR-LIC-005
+          properties:
+            chains: { type: array, items: { type: string }, example: [Lawson, 7-Eleven, FamilyMart] }
+            hours: { type: string }
+            fee_free_hours: { type: [string, 'null'] }
+            note_md: { type: string }
+    FeeTier:
+      type: object
+      required: [min_amount, fixed, pct, basis]
+      properties:
+        min_amount: { $ref: '#/components/schemas/DecimalString' }
+        max_amount: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        fixed: { $ref: '#/components/schemas/DecimalString' }
+        pct: { $ref: '#/components/schemas/DecimalString' }
+        min_fee: { $ref: '#/components/schemas/DecimalString' }
+        max_fee: { $ref: '#/components/schemas/DecimalString' }
+        basis: { type: string, enum: [ON_CONVERTED, ON_SEND_AMOUNT] }
+        payout_fee_vnd: { $ref: '#/components/schemas/DecimalString' }
+    Filters:
+      type: object
+      properties:
+        pay_in: { type: array, items: { $ref: '#/components/schemas/PayInMethod' } }
+        payout: { type: array, items: { $ref: '#/components/schemas/PayoutMethod' } }
+        speed: { type: array, items: { $ref: '#/components/schemas/SpeedClass' } }
+    CompareRequest:
+      type: object
+      required: [corridor, mode, amount]
+      properties:
+        corridor: { type: string, example: JP-VN-JPY-VND }
+        mode: { type: string, enum: [SEND, RECEIVE] }
+        amount: { $ref: '#/components/schemas/DecimalString' }
+        filters: { $ref: '#/components/schemas/Filters' }
+        apply_promos: { type: boolean, default: false }
+        at: { type: [string, 'null'], format: date-time }
+    MidRate:
+      type: object
+      required: [rate, captured_at]
+      properties:
+        pair: { type: string }
+        rate: { $ref: '#/components/schemas/DecimalString' }
+        source: { type: string }
+        captured_at: { type: string, format: date-time }
+        stale: { type: boolean }
+    Eta:
+      type: object
+      properties:
+        speed_class: { $ref: '#/components/schemas/SpeedClass' }
+        earliest: { type: string, format: date-time }
+        latest: { type: string, format: date-time }
+        delayed_by_holiday: { type: boolean }
+        explanation_code: { type: string, example: WEEKEND_PAYOUT_NEXT_MONDAY }
+    CostBreakdown:
+      type: object
+      properties:
+        fee_cost_vnd: { $ref: '#/components/schemas/DecimalString' }
+        fx_markup_vnd: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        total_cost_vnd: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        markup_pct: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        total_cost_pct: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+    AppliedPromo:
+      type: object
+      properties:
+        promo_id: { $ref: '#/components/schemas/Ulid' }
+        kind: { type: string, enum: [FEE_WAIVER, RATE_BOOST_ABS, RATE_BOOST_PCT, FIXED_BONUS_VND, CASHBACK] }
+        title: { type: string }
+        first_transfer_only: { type: boolean }
+        code: { type: [string, 'null'] }
+    QuoteResult:
+      type: object
+      required: [rank, product_id, provider, eligible, receive_amount, pay_amount, rate]
+      properties:
+        rank: { type: integer }
+        product_id: { $ref: '#/components/schemas/Ulid' }
+        provider: { $ref: '#/components/schemas/ProviderSummary' }
+        pay_in_method: { $ref: '#/components/schemas/PayInMethod' }
+        payout_method: { $ref: '#/components/schemas/PayoutMethod' }
+        eligible: { type: boolean }
+        ineligible_reason: { type: [string, 'null'], enum: [BELOW_MIN, ABOVE_MAX, STALE_EXCLUDED, NO_RATE, null] }
+        pay_amount: { $ref: '#/components/schemas/DecimalString' }
+        converted_amount: { $ref: '#/components/schemas/DecimalString' }
+        fee: { $ref: '#/components/schemas/DecimalString' }
+        fee_mode: { type: string, enum: [DEDUCTED, ON_TOP] }
+        payout_fee_vnd: { $ref: '#/components/schemas/DecimalString' }
+        rate: { $ref: '#/components/schemas/DecimalString' }
+        receive_amount: { $ref: '#/components/schemas/DecimalString' }
+        delta_vs_best: { $ref: '#/components/schemas/DecimalString' }
+        cost: { $ref: '#/components/schemas/CostBreakdown' }
+        summary_text: { type: string }
+        eta: { $ref: '#/components/schemas/Eta' }
+        freshness:
+          type: object
+          properties:
+            status: { type: string, enum: [FRESH, STALE] }
+            source: { type: string, enum: [PARTNER_FEED, PUBLIC_API, SCRAPE, MANUAL] }
+            captured_at: { type: string, format: date-time }
+        promo: { oneOf: [ { $ref: '#/components/schemas/AppliedPromo' }, { type: 'null' } ] }
+        under_review: { type: boolean }
+        click_out_url: { type: string, format: uri }
+    CompareResponse:
+      type: object
+      required: [comparison_id, corridor, mode, amount, results]
+      properties:
+        comparison_id: { $ref: '#/components/schemas/Ulid' }
+        corridor: { type: string }
+        mode: { type: string, enum: [SEND, RECEIVE] }
+        amount: { $ref: '#/components/schemas/DecimalString' }
+        source_currency: { type: string }
+        target_currency: { type: string }
+        mid_rate: { oneOf: [ { $ref: '#/components/schemas/MidRate' }, { type: 'null' } ] }
+        benchmark_receive: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        hidden_count: { type: integer }
+        data_version: { type: integer }
+        results: { type: array, items: { $ref: '#/components/schemas/QuoteResult' } }
+        sponsored:
+          type: array
+          description: Tách biệt khỏi xếp hạng (BR-03)
+          items:
+            type: object
+            properties:
+              provider: { $ref: '#/components/schemas/ProviderSummary' }
+              label: { type: string, example: Tài trợ }
+              message: { type: string }
+              url: { type: string, format: uri }
+        disclaimer: { type: string }
+    RateHistory:
+      type: object
+      properties:
+        pair: { type: string }
+        range: { type: string }
+        interval: { type: string }
+        stats:
+          type: object
+          properties:
+            min: { $ref: '#/components/schemas/DecimalString' }
+            max: { $ref: '#/components/schemas/DecimalString' }
+            avg: { $ref: '#/components/schemas/DecimalString' }
+            current: { $ref: '#/components/schemas/DecimalString' }
+            current_vs_avg_pct: { $ref: '#/components/schemas/DecimalString' }
+        points:
+          type: array
+          items:
+            type: object
+            properties:
+              t: { type: string, format: date-time }
+              rate: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        source: { type: string }
+    Trend:
+      type: object
+      properties:
+        pair: { type: string }
+        window: { type: string }
+        label: { type: [string, 'null'], enum: [VERY_GOOD, GOOD, NEUTRAL, POOR, VERY_POOR, null] }
+        reason: { type: [string, 'null'], enum: [INSUFFICIENT_DATA, null] }
+        percentile: { $ref: '#/components/schemas/DecimalString' }
+        deviation_pct: { $ref: '#/components/schemas/DecimalString' }
+        headline: { type: string }
+        disclaimer: { type: string }
+        computed_at: { type: string, format: date-time }
+    BestQuoteRef:
+      type: object
+      properties:
+        product_id: { $ref: '#/components/schemas/Ulid' }
+        provider: { type: string }
+        receive_amount: { $ref: '#/components/schemas/DecimalString' }
+        at: { type: string, format: date-time }
+    SplitResponse:
+      type: object
+      properties:
+        single_best: { $ref: '#/components/schemas/BestQuoteRef' }
+        plans:
+          type: array
+          items:
+            type: object
+            properties:
+              parts:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    product_id: { $ref: '#/components/schemas/Ulid' }
+                    provider: { type: string }
+                    amount: { $ref: '#/components/schemas/DecimalString' }
+                    receive_amount: { $ref: '#/components/schemas/DecimalString' }
+              total_receive: { $ref: '#/components/schemas/DecimalString' }
+              gain_vs_single: { $ref: '#/components/schemas/DecimalString' }
+        suggest_split: { type: boolean }
+        warnings: { type: array, items: { type: string } }
+        computation_ms: { type: integer }
+    PriceReportRequest:
+      type: object
+      required: [product_id, reason]
+      properties:
+        product_id: { $ref: '#/components/schemas/Ulid' }
+        comparison_id: { $ref: '#/components/schemas/Ulid' }
+        reason: { type: string, enum: [RATE_DIFFERENT, FEE_DIFFERENT, METHOD_UNAVAILABLE, OTHER] }
+        observed_rate: { $ref: '#/components/schemas/DecimalString' }
+        observed_fee: { $ref: '#/components/schemas/DecimalString' }
+        note: { type: string, maxLength: 500 }
+    Promo:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        provider: { $ref: '#/components/schemas/ProviderSummary' }
+        kind: { type: string, enum: [FEE_WAIVER, RATE_BOOST_ABS, RATE_BOOST_PCT, FIXED_BONUS_VND, CASHBACK] }
+        title: { type: string }
+        value: { $ref: '#/components/schemas/DecimalString' }
+        code: { type: [string, 'null'] }
+        new_customer_only: { type: boolean }
+        terms: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        status: { type: string, enum: [ACTIVE, UNDER_REVIEW, EXPIRED] }
+        source_url: { type: string, format: uri }
+    GuideSummary:
+      type: object
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        provider: { type: string }
+        country: { type: string }
+        reviewed_at: { type: string, format: date-time }
+        possibly_outdated: { type: boolean }
+    Guide:
+      allOf:
+        - $ref: '#/components/schemas/GuideSummary'
+        - type: object
+          properties:
+            documents_needed: { type: array, items: { type: string } }
+            steps:
+              type: array
+              items:
+                type: object
+                properties:
+                  order: { type: integer }
+                  title: { type: string }
+                  body_md: { type: string }
+                  image_good_url: { type: string, format: uri }
+                  image_bad_url: { type: string, format: uri }
+            common_mistakes: { type: array, items: { type: string } }
+            glossary:
+              type: array
+              items:
+                type: object
+                properties:
+                  native: { type: string, example: 在留カード }
+                  vi: { type: string, example: Thẻ ngoại kiều }
+    ScamCheckResult:
+      type: object
+      required: [verdict]
+      properties:
+        detected_type: { type: string, enum: [URL, PHONE, BANK_ACCOUNT, ORG_NAME] }
+        verdict: { type: string, enum: [LICENSED, NOT_FOUND, WARNING_OFFICIAL, WARNING_COMMUNITY] }
+        matches:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              regulator: { type: string }
+              license_no: { type: string }
+              similarity: { type: number }
+        community_reports:
+          type: object
+          properties:
+            count: { type: integer }
+            verified: { type: boolean }
+        reasons: { type: array, items: { type: string } }
+        education:
+          type: array
+          items:
+            type: object
+            properties:
+              slug: { type: string }
+              title: { type: string }
+        safe_alternatives_url: { type: string, format: uri }
+    ReviewInput:
+      type: object
+      required: [rating]
+      properties:
+        product_id: { $ref: '#/components/schemas/Ulid' }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        actual_minutes_to_arrive: { type: integer, minimum: 0 }
+        asked_extra_documents: { type: boolean }
+        account_locked: { type: boolean }
+        vi_support_available: { type: boolean }
+        vi_support_speed: { type: string, enum: [FAST, OK, SLOW] }
+        weekend_payout_ok: { type: [boolean, 'null'] }
+        comment: { type: string, maxLength: 500 }
+    Review:
+      allOf:
+        - $ref: '#/components/schemas/ReviewInput'
+        - type: object
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            author_display: { type: string }
+            verified: { type: boolean }
+            status: { type: string, enum: [PENDING_MODERATION, PUBLISHED, REJECTED] }
+            helpful_count: { type: integer }
+            provider_reply: { type: [string, 'null'] }
+            created_at: { type: string, format: date-time }
+    ReviewAggregate:
+      type: object
+      description: Chỉ có giá trị khi count ≥ 5 (BR-14)
+      properties:
+        count: { type: integer }
+        avg_rating: { type: [number, 'null'] }
+        pct_asked_documents: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        pct_account_locked: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        median_minutes_to_arrive: { type: [integer, 'null'] }
+        pct_weekend_payout_ok: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+    Question:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        market: { $ref: '#/components/schemas/Market' }
+        title: { type: string }
+        body: { type: string }
+        tags: { type: array, items: { type: string } }
+        status: { type: string, enum: [PENDING_MODERATION, OPEN, RESOLVED, HIDDEN] }
+        answer_count: { type: integer }
+        votes: { type: integer }
+        created_at: { type: string, format: date-time }
+    UploadUrl:
+      type: object
+      properties:
+        upload_key: { type: string }
+        url: { type: string, format: uri }
+        method: { type: string, enum: [PUT] }
+        headers: { type: object, additionalProperties: { type: string } }
+        expires_at: { type: string, format: date-time }
+    User:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        display_name: { type: string }
+        email: { type: [string, 'null'], format: email }
+        country_of_residence: { type: [string, 'null'] }
+        timezone: { type: string }
+        locale: { type: string }
+        created_at: { type: string, format: date-time }
+    Channel:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        kind: { $ref: '#/components/schemas/ChannelKind' }
+        status: { type: string, enum: [PENDING, CONNECTED, DISCONNECTED] }
+        display: { type: string, example: '@tuan_*** (Telegram)' }
+        verified_at: { type: [string, 'null'], format: date-time }
+    QuietHours:
+      type: [object, 'null']
+      properties:
+        start: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+        end: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+    AlertInput:
+      type: object
+      required: [kind, pair, params, channel_ids, mode]
+      properties:
+        kind: { type: string, enum: [MID_RATE_ABOVE, MID_RATE_BELOW, RECEIVE_AMOUNT_ABOVE, CHANGE_PCT_24H, TREND_VERY_GOOD] }
+        pair: { type: string, example: JPY-VND }
+        params:
+          type: object
+          description: |
+            MID_RATE_ABOVE/BELOW: { threshold }
+            RECEIVE_AMOUNT_ABOVE: { corridor, send_amount, min_receive, product_ids[], filters }
+            CHANGE_PCT_24H: { pct, direction: UP|DOWN|ANY }
+            TREND_VERY_GOOD: { window: 30d|90d }
+        channel_ids: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Ulid' } }
+        mode: { type: string, enum: [ONCE, RECURRING] }
+        quiet_hours: { $ref: '#/components/schemas/QuietHours' }
+    Alert:
+      allOf:
+        - $ref: '#/components/schemas/AlertInput'
+        - type: object
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            status: { type: string, enum: [ACTIVE, PAUSED, COMPLETED] }
+            armed: { type: boolean }
+            last_triggered_at: { type: [string, 'null'], format: date-time }
+            created_at: { type: string, format: date-time }
+    ReminderInput:
+      type: object
+      required: [corridor, payday, amount, channel_ids]
+      properties:
+        corridor: { type: string }
+        payday:
+          oneOf:
+            - { type: integer, minimum: 1, maximum: 31 }
+            - { type: string, enum: [LAST_DAY] }
+        amount: { $ref: '#/components/schemas/DecimalString' }
+        window_days: { type: integer, minimum: 0, maximum: 7, default: 3 }
+        send_hour_local: { type: integer, minimum: 0, maximum: 23, default: 19 }
+        channel_ids: { type: array, items: { $ref: '#/components/schemas/Ulid' } }
+        filters: { $ref: '#/components/schemas/Filters' }
+    Reminder:
+      allOf:
+        - $ref: '#/components/schemas/ReminderInput'
+        - type: object
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            next_fire_at: { type: string, format: date-time }
+            last_completed_period: { type: [string, 'null'], example: '2027-06' }
+    RecipientView:
+      type: object
+      properties:
+        recipient_label: { type: [string, 'null'] }
+        provider:
+          type: object
+          properties:
+            name: { type: string }
+            logo_url: { type: string, format: uri }
+        amount_vnd: { oneOf: [ { $ref: '#/components/schemas/DecimalString' }, { type: 'null' } ] }
+        timeline:
+          type: array
+          items:
+            type: object
+            properties:
+              step: { type: string, enum: [SENT, PROCESSING, EXPECTED_ARRIVAL] }
+              at: { type: string, format: date-time }
+              earliest: { type: string, format: date-time }
+              latest: { type: string, format: date-time }
+              done: { type: boolean }
+        explanation: { type: string }
+        estimated_notice: { type: string }
+        received_at: { type: [string, 'null'], format: date-time }
+    TransferInput:
+      type: object
+      required: [sent_at, amount_source, currency]
+      properties:
+        provider_slug: { type: string }
+        product_id: { $ref: '#/components/schemas/Ulid' }
+        sent_at: { type: string, format: date-time }
+        amount_source: { $ref: '#/components/schemas/DecimalString' }
+        currency: { type: string }
+        amount_vnd: { $ref: '#/components/schemas/DecimalString' }
+        dependent_id: { $ref: '#/components/schemas/Ulid' }
+        note: { type: string, maxLength: 300 }
+    Transfer:
+      allOf:
+        - $ref: '#/components/schemas/TransferInput'
+        - type: object
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            receipt_count: { type: integer }
+            created_at: { type: string, format: date-time }

@@ -1,0 +1,42 @@
+[package]
+name = "app"
+description = "Wischeck web app: trang HTML (Askama + htmx), JSON API /api/v1, job nền"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "wischeck"
+path = "src/main.rs"
+
+[dependencies]
+domain.workspace = true
+quote-engine.workspace = true
+eta.workspace = true
+insights.workspace = true
+
+rust_decimal.workspace = true
+serde.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+serde_json = "1"
+anyhow = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync"] }
+axum = "0.8"
+axum-extra = { version = "0.10", features = ["query"] }
+tower-http = { version = "0.6", features = ["fs", "trace", "compression-gzip", "timeout"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "rust_decimal", "chrono", "uuid", "json", "migrate", "macros"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+askama = "0.14"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[dev-dependencies]
+rust_decimal_macros.workspace = true
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[lints]
+workspace = true

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_USER: wischeck
+          POSTGRES_PASSWORD: wischeck
+          POSTGRES_DB: wischeck
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wischeck"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://wischeck:wischeck@localhost:5432/wischeck
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+      - name: Cấm bo góc ngoài quy chuẩn và mã màu hex trong template (quy chuẩn §11.3)
+        run: |
+          ! grep -rEn 'rounded-(sm|md|lg|xl|2xl|3xl)|border-radius:\s*[1-9]' templates/ static/css/ --include='*.html' --include='*.css' | grep -v 'tokens.css'
+          ! grep -rEn '#[0-9A-Fa-f]{6}' templates/ --include='*.html'

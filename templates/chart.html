@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Tỷ giá {{ pair }} — Wischeck{% endblock %}
+{% block nav_chart %}aria-current="page"{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap">
+  <div class="chart" id="chart" data-pair="{{ pair }}">
+    <div class="chead">
+      <div>
+        <h1 style="font-size:var(--fs-h2);line-height:var(--lh-h2)">Tỷ giá {{ base }} → VND</h1>
+        <p class="small muted num" id="ch-sub">Đang tải…</p>
+      </div>
+      <div class="seg c3" role="radiogroup" aria-label="Khung thời gian">
+        <input type="radio" name="rg" id="rg7" value="7d"><label for="rg7">7 ngày</label>
+        <input type="radio" name="rg" id="rg30" value="30d" checked><label for="rg30">30 ngày</label>
+        <input type="radio" name="rg" id="rg90" value="90d"><label for="rg90">90 ngày</label>
+      </div>
+    </div>
+    <svg id="svg" role="img" aria-label="Biểu đồ tỷ giá theo ngày"></svg>
+    <p class="cap">Nét liền: tỷ giá thị trường (giá đóng cửa ngày, giờ VN) · nét đứt: trung bình kỳ</p>
+  </div>
+  {% if let Some(h) = trend_headline %}
+  <div class="alert a-info" style="margin-top:16px"><svg class="icon"><use href="#i-info"/></svg><div><b>{{ h }}</b><p class="small">{{ disclaimer }}</p></div></div>
+  {% endif %}
+</div></section>
+{% endblock %}
+{% block scripts %}<script src="/static/js/chart.js" defer></script>{% endblock %}

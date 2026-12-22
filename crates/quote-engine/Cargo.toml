@@ -1,0 +1,20 @@
+[package]
+name = "quote-engine"
+description = "Tính số tiền thực nhận, phí ẩn, gộp/lẻ, chia luồng (SRS §3) — thuần, không IO"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+domain.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+rust_decimal_macros.workspace = true
+proptest.workspace = true
+chrono.workspace = true
+
+[lints]
+workspace = true
