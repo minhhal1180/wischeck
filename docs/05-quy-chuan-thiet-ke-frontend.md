@@ -232,8 +232,8 @@ Wischeck dùng **góc vuông** làm ngôn ngữ hình khối chính.
 | Chia sẻ | `share-2` |
 | Mở trang nhà cung cấp | `arrow-up-right` |
 
-- Logo nhà cung cấp: khung vuông 40×40 (thẻ) hoặc 32×32 (bảng), nền trắng, viền `--c-border`, `object-fit: contain`. **Không bo tròn logo.**
-- Logo Wischeck: chữ "wischeck" viết thường, Be Vietnam Pro 700, màu `--c-brand`, đi kèm một khối vuông 8×8px màu `--c-brand` ở trước chữ.
+- Logo nhà cung cấp: dùng **biểu tượng chính thức** do chính hãng công bố trên trang web (apple-touch-icon, favicon hoặc phần biểu tượng cắt từ logo chính thức), lưu trong `static/img/providers/<slug>.png` (96×96, nền trong suốt), không tải trực tiếp từ trang của hãng. Hiển thị trong khung vuông 40×40 (thẻ) hoặc 32×32 (bảng), nền trắng, viền `--c-border`, `object-fit: contain`, đệm 2px. Không tự vẽ lại, đổi màu hay bóp méo logo. Chưa có logo thì dùng ô chữ cái đầu. **Khung không bo tròn** (logo gốc của hãng có bo góc thì giữ nguyên).
+- Logo Wischeck: biểu tượng "WiC" (nền xanh gradient, góc bo sẵn trong ảnh) 32×32px đặt trước chữ "wischeck" viết thường, Be Vietnam Pro 700, màu `--c-brand`. File: `static/img/logo-{64,192,512}.png`, `favicon.ico`, `apple-touch-icon.png`.
 
 ---
 

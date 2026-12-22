@@ -65,6 +65,8 @@ pub struct ProviderSummary {
     pub slug: String,
     pub name: String,
     pub licensed: bool,
+    /// Đường dẫn ảnh logo (biểu tượng chính thức của hãng), nếu có.
+    pub logo_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

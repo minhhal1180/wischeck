@@ -50,6 +50,7 @@ pub struct CardView {
     pub provider_name: String,
     pub provider_slug: String,
     pub initial: String,
+    pub logo: Option<String>,
     pub method_line: String,
     pub receive: String,
     pub delta: Option<String>,
@@ -209,6 +210,7 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                 eligible: r.eligible,
                 provider_name: r.provider.name.clone(),
                 provider_slug: r.provider.slug.clone(),
+                logo: r.provider.logo_url.clone(),
                 // Chữ cái đầu của từ cuối: "Wise" → "W", "Demo D" → "D".
                 initial: r
                     .provider

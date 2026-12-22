@@ -66,6 +66,7 @@ struct ProductRow {
     id: Uuid,
     provider_slug: String,
     provider_name: String,
+    provider_logo: String,
     pay_in: String,
     payout: String,
     fee_mode: String,
@@ -91,6 +92,7 @@ pub struct LoadedProduct {
     pub cash_payin_info: String,
     pub under_review: bool,
     pub licensed: bool,
+    pub logo_url: Option<String>,
 }
 
 /// Lý do một sản phẩm không vào được danh sách tính toán.
@@ -111,7 +113,7 @@ pub async fn load_products(
 ) -> sqlx::Result<(Vec<LoadedProduct>, Vec<(String, SkipReason)>)> {
     let rows = sqlx::query_as::<_, ProductRow>(
         r#"
-        select p.id, pv.slug as provider_slug, pv.name as provider_name, p.pay_in, p.payout, p.fee_mode,
+        select p.id, pv.slug as provider_slug, pv.name as provider_name, pv.logo_url as provider_logo, p.pay_in, p.payout, p.fee_mode,
                p.payout_fee_vnd, p.limit_min, p.limit_max, p.vnd_rounding, p.schedule, p.cash_payin_info,
                p.under_review,
                fs.tiers, r.rates, r.captured_at as rate_captured_at, r.source as rate_source,
@@ -199,6 +201,7 @@ pub async fn load_products(
             cash_payin_info: r.cash_payin_info,
             under_review: r.under_review,
             licensed: r.licensed,
+            logo_url: (!r.provider_logo.is_empty()).then_some(r.provider_logo),
         });
     }
     Ok((out, skipped))

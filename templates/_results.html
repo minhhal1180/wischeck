@@ -23,7 +23,7 @@
     <span class="rank">#{{ c.rank }}</span>
   </div>
   <div class="prov">
-    <span class="plogo" aria-hidden="true">{{ c.initial }}</span>
+    {% if let Some(l) = c.logo %}<img class="plogo plogo-img" src="{{ l }}" alt="" width="40" height="40" loading="lazy">{% else %}<span class="plogo" aria-hidden="true">{{ c.initial }}</span>{% endif %}
     <div><h3><a href="/nha-cung-cap/{{ c.provider_slug }}">{{ c.provider_name }}</a></h3><p class="small muted">{{ c.method_line }}</p></div>
   </div>
   {% if let Some(why) = c.ineligible %}

@@ -233,6 +233,8 @@ pub struct ProviderSpec {
     pub payout: &'static str,
     pub fee_mode: &'static str,
     pub product_url: &'static str,
+    /// Ảnh trong `static/img/providers/` (biểu tượng chính thức của hãng).
+    pub logo: &'static str,
 }
 
 /// Tạo (hoặc bật lại) nhà cung cấp, giấy phép, mục tra cứu giấy phép và sản phẩm; cập nhật lịch
@@ -246,15 +248,16 @@ pub async fn upsert_product(
 ) -> anyhow::Result<Uuid> {
     ensure_corridor(pool).await?;
     let (provider_id,): (Uuid,) = sqlx::query_as(
-        "insert into providers (slug, name, legal_name, website_url, vi_support)
-         values ($1, $2, $3, $4, '')
-         on conflict (slug) do update set status = 'ACTIVE'
+        "insert into providers (slug, name, legal_name, website_url, vi_support, logo_url)
+         values ($1, $2, $3, $4, '', $5)
+         on conflict (slug) do update set status = 'ACTIVE', logo_url = excluded.logo_url
          returning id",
     )
     .bind(spec.slug)
     .bind(spec.name)
     .bind(spec.legal_name)
     .bind(spec.website)
+    .bind(spec.logo)
     .fetch_one(pool)
     .await?;
     sqlx::query(
@@ -382,6 +385,7 @@ const WISE: ProviderSpec = ProviderSpec {
     payout: "VN_BANK_ACCOUNT",
     fee_mode: "DEDUCTED",
     product_url: "https://wise.com/jp/",
+    logo: "/static/img/providers/wise.png",
 };
 
 /// Kéo báo giá Wise, cập nhật biểu phí (chỉ tạo phiên bản mới khi phí đổi) và ghi tỷ giá.

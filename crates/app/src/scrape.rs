@@ -387,6 +387,7 @@ const DCOM: ProviderSpec = ProviderSpec {
     // 海外送金取引規約: 送金資金 = số tiền chuyển + phí.
     fee_mode: "ON_TOP",
     product_url: "https://sendmoney.co.jp/vi/fx-rate",
+    logo: "/static/img/providers/dcom.png",
 };
 
 const BRASTEL: ProviderSpec = ProviderSpec {
@@ -402,6 +403,7 @@ const BRASTEL: ProviderSpec = ProviderSpec {
     // Điều 21.9 / 28.2: tiền nộp = số tiền chuyển + phí chuyển.
     fee_mode: "ON_TOP",
     product_url: "https://www.brastelremit.jp/eng/rates",
+    logo: "/static/img/providers/brastel.png",
 };
 
 /// Ghi một hãng: hạn mức và biểu phí từ bảng phí, tỷ giá từ trang tỷ giá.

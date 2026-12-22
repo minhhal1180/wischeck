@@ -249,6 +249,7 @@ async fn compute_compare(
                     slug: p.snapshot.provider_slug.clone(),
                     name: p.snapshot.provider_name.clone(),
                     licensed: p.licensed,
+                    logo_url: p.logo_url.clone(),
                 },
                 pay_in_method: p.snapshot.pay_in,
                 payout_method: p.snapshot.payout,
