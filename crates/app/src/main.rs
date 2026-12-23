@@ -850,6 +850,73 @@ mod http_tests {
     }
 
     #[sqlx::test(migrations = "../../migrations")]
+    async fn filters_lock_methods_without_providers(pool: PgPool) {
+        let (app, _) = app(pool).await;
+        let (_, html) = get(&app, "/", false).await;
+        let locked = |value: &str| {
+            let tag = html
+                .split_once(&format!("value=\"{value}\""))
+                .and_then(|(_, rest)| rest.split_once('>'))
+                .map(|(tag, _)| tag)
+                .expect("có ô lọc");
+            tag.contains("disabled")
+        };
+        // Dữ liệu mẫu có chuyển khoản, thẻ, cửa hàng tiện lợi; chưa hãng nào nhận tiền mặt tại ATM.
+        assert!(!locked("BANK_TRANSFER") && !locked("CONVENIENCE_STORE"));
+        assert!(!locked("MOMO") && !locked("CASH_PICKUP"));
+        assert!(locked("ATM_CASH") && locked("ZALOPAY"));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn auto_promo_follows_provider_page(pool: PgPool) {
+        let (app, st) = app(pool).await;
+        let (product,): (uuid::Uuid,) = sqlx::query_as(
+            "select p.id from products p join providers v on v.id = p.provider_id where v.slug = 'demo-d'",
+        )
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+        let promo = ingest::AutoPromo {
+            title: "Miễn phí lần chuyển đầu tiên",
+            kind: "FEE_WAIVER",
+            value: rust_decimal::Decimal::ZERO,
+            new_customer_only: true,
+            terms: "Theo trang của hãng".into(),
+            source_url: "https://example.com/",
+        };
+        let sync = |on: bool| ingest::sync_promo(&st.pool, product, on.then_some(&promo));
+        let status = || async {
+            let rows: Vec<(String,)> = sqlx::query_as(
+                "select status from promos where product_id = $1 and origin = 'AUTO'",
+            )
+            .bind(product)
+            .fetch_all(&st.pool)
+            .await
+            .unwrap();
+            rows.into_iter().map(|r| r.0).collect::<Vec<_>>().join(",")
+        };
+        // Lần đầu thêm mới, lần sau chỉ gia hạn (không nhân đôi).
+        assert!(sync(true).await.unwrap());
+        assert!(!sync(true).await.unwrap());
+        assert_eq!(status().await, "ACTIVE");
+        let (_, html) = get(&app, "/uu-dai", false).await;
+        assert!(html.contains("Đang có trên trang của hãng"));
+        // Hãng gỡ ưu đãi thì ngừng; đăng lại thì bật lại.
+        assert!(sync(false).await.unwrap());
+        assert_eq!(status().await, "EXPIRED");
+        sync(true).await.unwrap();
+        assert_eq!(status().await, "ACTIVE");
+        // Quản trị viên tắt tay thì không tự bật lại.
+        sqlx::query("update promos set status = 'EXPIRED' where product_id = $1")
+            .bind(product)
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        sync(true).await.unwrap();
+        assert_eq!(status().await, "EXPIRED");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
     async fn receive_mode_highlights_amount_to_pay(pool: PgPool) {
         let (app, _) = app(pool).await;
         let main_amount = |html: &str| {

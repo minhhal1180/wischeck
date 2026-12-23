@@ -70,6 +70,7 @@ select.inp,.inp{height:var(--h-lg);width:100%;padding:0 12px;border:1px solid va
 .chip input:checked+label{background:var(--c-action-subtle);border-color:var(--c-action);color:var(--c-on-action-subtle)}
 .chip label .icon{display:none}
 .chip input:checked+label .icon{display:block}
+.chip input:disabled+label{background:var(--gray-100);border-color:var(--gray-200);color:var(--c-text-2);cursor:not-allowed}
 .chip input:focus-visible+label{outline:2px solid var(--c-focus);outline-offset:2px}
 
 /* buttons */

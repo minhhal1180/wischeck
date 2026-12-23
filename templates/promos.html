@@ -15,14 +15,14 @@
       <div class="ctop"><div class="badges">
         {% if p.new_customer_only %}<span class="badge b-promo">Người mới</span>{% endif %}
         {% if p.under_review %}<span class="badge b-warn"><svg class="icon"><use href="#i-alert"/></svg>Đang xác minh</span>{% endif %}
-      </div><span class="small muted">Hết hạn {{ p.ends }}</span></div>
+      </div><span class="small muted">{{ p.ends }}</span></div>
       <div><h3>{{ p.title }}</h3><p class="small muted"><a href="/nha-cung-cap/{{ p.provider_slug }}">{{ p.provider }}</a> · {{ p.method }}</p></div>
       <p><b>{{ p.benefit }}</b></p>
       {% if !p.code.is_empty() %}<div class="inline"><span class="code-box mono">{{ p.code }}</span><button class="wc-btn wc-btn--secondary wc-btn--sm copy" type="button" data-code="{{ p.code }}">Sao chép mã</button></div>{% endif %}
       {% if !p.terms.is_empty() %}<p class="small muted">{{ p.terms }}</p>{% endif %}
       <div class="cact">
         <form method="post" action="/uu-dai/{{ p.id }}/phan-hoi" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}">
-          <button class="wc-btn wc-btn--ghost wc-btn--sm" name="works" value="yes">Mã dùng được</button>
+          <button class="wc-btn wc-btn--ghost wc-btn--sm" name="works" value="yes">{% if p.code.is_empty() %}Áp dụng được{% else %}Mã dùng được{% endif %}</button>
           <button class="wc-btn wc-btn--ghost wc-btn--sm" name="works" value="no">Không dùng được</button></form>
         {% if !p.source_url.is_empty() %}<a class="wc-btn wc-btn--secondary wc-btn--sm" href="{{ p.source_url }}" target="_blank" rel="noopener">Nguồn<svg class="icon"><use href="#i-out"/></svg></a>{% endif %}
       </div>

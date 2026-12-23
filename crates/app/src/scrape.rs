@@ -11,7 +11,7 @@
 //! trì đã công bố. Chỉ lưu con số (tỷ giá, thời điểm cập nhật, bậc phí), không sao chép nội dung.
 //! Tỷ giá lệch quá 5% so với tỷ giá thị trường được đưa vào trạng thái chờ duyệt.
 
-use crate::ingest::{publish, upsert_product, ProviderSpec};
+use crate::ingest::{publish, sync_promo, upsert_product, AutoPromo, ProviderSpec};
 use crate::state::AppState;
 use anyhow::Context;
 use chrono::{DateTime, Datelike, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc, Weekday};
@@ -21,6 +21,7 @@ use rust_decimal::Decimal;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+use uuid::Uuid;
 
 pub const USER_AGENT: &str = "WischeckBot/0.3 (+https://wischeck.tech/phuong-phap)";
 const MIN_GAP: Duration = Duration::from_secs(10);
@@ -245,6 +246,37 @@ pub fn parse_dcom_fees(html: &str) -> Vec<FeeBand> {
     fee_bands(&text_tokens(&rest[..end]))
 }
 
+/// DCOM `/vi/fee-rate`, bảng "PHÍ NẠP VÀ RÚT TIỀN BẰNG THẺ DCOM": (phí nạp mỗi lần, tối đa mỗi lần)
+/// tại ATM Seven Bank, cột cuối của hàng "Nạp tiền" đầu tiên (thẻ vàng).
+pub fn parse_dcom_atm(html: &str) -> Option<(Decimal, Decimal)> {
+    let table = &html[html.find("PHÍ NẠP VÀ RÚT TIỀN BẰNG THẺ DCOM")?..];
+    let tokens = text_tokens(table);
+    let start = tokens.iter().position(|t| t == "Nạp tiền")? + 1;
+    let row: Vec<&String> = tokens[start..]
+        .iter()
+        .take_while(|t| *t != "Rút tiền")
+        .collect();
+    let [.., fee, limit] = row.as_slice() else {
+        return None;
+    };
+    let fee = fee.starts_with('¥').then(|| numbers(fee))?;
+    let limit = *numbers(limit).first()?;
+    (fee.len() == 1 && limit >= Decimal::from(10_000)).then(|| (fee[0], limit))
+}
+
+/// Bậc phí khi nộp tiền mặt: cộng phí nạp, và một lần nạp phải đủ cho cả tiền chuyển lẫn phí.
+pub fn with_deposit_fee(bands: &[FeeBand], deposit: Decimal, limit: Decimal) -> Vec<FeeBand> {
+    bands
+        .iter()
+        .map(|b| FeeBand {
+            min: b.min,
+            max: b.max.min(limit - b.fee),
+            fee: b.fee + deposit,
+        })
+        .filter(|b| b.min < b.max)
+        .collect()
+}
+
 /// Brastel `/eng/rates`: dòng `data-marker="all-V1"` (Vietnam, gửi vào tài khoản ngân hàng),
 /// ô `col-xchg-rate` "160.80 VND"; "Last update : 2026/12/22 23:19" (JST).
 pub fn parse_brastel_rate(html: &str) -> Option<PageRate> {
@@ -315,9 +347,14 @@ pub fn parse_e9pay_quote(body: &str) -> Option<E9payQuote> {
     })
 }
 
-/// E9pay `/service/outbound`: khối Việt Nam "계좌송금" → (phí mỗi giao dịch KRW, hạn mức mỗi lần USD).
-pub fn parse_e9pay_fee(html: &str) -> Option<(Decimal, Decimal)> {
-    let i = html.find("베트남 계좌로")?;
+/// Câu mở đầu từng cách nhận tiền ở Việt Nam trên trang E9pay.
+const E9PAY_ACCOUNT: &str = "베트남 계좌로";
+const E9PAY_CASH: &str = "베트남 현지 은행에 직접";
+
+/// E9pay `/service/outbound`: khối của một cách nhận tiền ở Việt Nam (tìm theo câu mở đầu `method`)
+/// → (phí mỗi giao dịch KRW, hạn mức mỗi lần USD).
+pub fn parse_e9pay_fee(html: &str, method: &str) -> Option<(Decimal, Decimal)> {
+    let i = html.find(method)?;
     let rest = &html[i..];
     let end = rest.find("</dl>").unwrap_or(rest.len().min(4000));
     let tokens = text_tokens(&rest[..end]);
@@ -337,6 +374,8 @@ pub struct CrossPage {
     pub rate: PageRate,
     /// Phí mỗi giao dịch (KRW).
     pub fee: Decimal,
+    /// Trang ghi "첫 송금은 수수료 면제" (miễn phí lần chuyển đầu tiên).
+    pub first_free: bool,
     /// Số VND nhận tối thiểu / tối đa mỗi lần.
     pub min_vnd: Option<Decimal>,
     pub max_vnd: Option<Decimal>,
@@ -358,10 +397,10 @@ pub fn parse_cross(html: &str) -> Option<CrossPage> {
         let start = head.len().checked_sub(16)?;
         jst_like(&head[start..], chrono_tz::Asia::Seoul)
     });
-    let fee = tokens
+    let fee_text = tokens
         .iter()
-        .find(|t| t.starts_with("건당") && t.contains('원'))
-        .and_then(|t| numbers(t).first().copied())?;
+        .find(|t| t.starts_with("건당") && t.contains('원'))?;
+    let fee = numbers(fee_text).first().copied()?;
     let range = tokens
         .iter()
         .find(|t| t.contains("VND ~") && numbers(t).len() == 2)
@@ -369,6 +408,7 @@ pub fn parse_cross(html: &str) -> Option<CrossPage> {
     Some(CrossPage {
         rate: PageRate { rate, updated_at },
         fee,
+        first_free: fee_text.contains("첫 송금") && fee_text.contains("면제"),
         min_vnd: range.as_ref().map(|r| r[0]),
         max_vnd: range.as_ref().map(|r| r[1]),
     })
@@ -564,6 +604,7 @@ const DCOM: ProviderSpec = ProviderSpec {
     product_url: "https://sendmoney.co.jp/vi/fx-rate",
     logo: "/static/img/providers/dcom.png",
     notice: "",
+    cash_info: "",
 };
 
 const E9PAY: ProviderSpec = ProviderSpec {
@@ -584,6 +625,7 @@ const E9PAY: ProviderSpec = ProviderSpec {
     product_url: "https://www.e9pay.co.kr/service/outbound",
     logo: "/static/img/providers/e9pay.png",
     notice: "",
+    cash_info: "",
 };
 
 const CROSS: ProviderSpec = ProviderSpec {
@@ -604,6 +646,7 @@ const CROSS: ProviderSpec = ProviderSpec {
     product_url: "https://www.crossenf.com/ko/remittance/vietnam",
     logo: "/static/img/providers/cross.png",
     notice: "",
+    cash_info: "",
 };
 
 const BRASTEL: ProviderSpec = ProviderSpec {
@@ -623,16 +666,18 @@ const BRASTEL: ProviderSpec = ProviderSpec {
     product_url: "https://www.brastelremit.jp/eng/rates",
     logo: "/static/img/providers/brastel.png",
     notice: "",
+    cash_info: "",
 };
 
-/// Ghi một hãng: hạn mức và biểu phí từ bảng phí, tỷ giá từ trang tỷ giá.
+/// Ghi một cách chuyển của hãng: hạn mức và biểu phí từ bảng phí, tỷ giá từ trang tỷ giá.
+/// Trả về id sản phẩm và có tỷ giá mới hay không.
 async fn save(
     st: &AppState,
     spec: &ProviderSpec,
     sched: serde_json::Value,
     rate: PageRate,
     bands: &[FeeBand],
-) -> anyhow::Result<bool> {
+) -> anyhow::Result<(Uuid, bool)> {
     let (tiers, min, max) = bands_to_tiers(bands).context("không đọc được bảng phí")?;
     // Cặp tiền của hành lang: "KR-VN-KRW-VND" → "KRW-VND".
     let pair = spec.corridor.splitn(3, '-').nth(2).unwrap_or("JPY-VND");
@@ -662,20 +707,65 @@ async fn save(
     if new && !review {
         st.compare_cache.bump();
     }
-    Ok(new)
+    Ok((product_id, new))
+}
+
+/// Tỷ giá gần nhất đã đọc của hãng, giữ nguyên thời điểm hãng công bố (nhãn độ tươi vẫn đúng).
+async fn last_rate(st: &AppState, slug: &str) -> anyhow::Result<Option<PageRate>> {
+    let row: Option<(Decimal, DateTime<Utc>)> = sqlx::query_as(
+        "select r.rate, r.captured_at from provider_rates r
+         join products p on p.id = r.product_id join providers pv on pv.id = p.provider_id
+         where pv.slug = $1 and r.source = 'SCRAPE' and r.status = 'PUBLISHED'
+         order by r.captured_at desc limit 1",
+    )
+    .bind(slug)
+    .fetch_optional(&st.pool)
+    .await?;
+    Ok(row.map(|(rate, at)| PageRate {
+        rate,
+        updated_at: Some(at),
+    }))
 }
 
 pub async fn scrape_dcom(st: &AppState) -> anyhow::Result<bool> {
     let base = "https://sendmoney.co.jp";
     let mut f = Fetcher::new(&st.http);
     let robots = f.robots(base).await?;
-    let rate = parse_dcom_rate(&f.page(base, "/vi/fx-rate", &robots).await?)
-        .context("dcom: không thấy tỷ giá VND")?;
-    let bands = parse_dcom_fees(&f.page(base, "/vi/fee-rate", &robots).await?);
+    // Trang tỷ giá của DCOM có lúc lỗi máy chủ (500): dùng lại tỷ giá gần nhất họ đã công bố.
+    let rate = match f.page(base, "/vi/fx-rate", &robots).await {
+        Ok(html) => parse_dcom_rate(&html).context("dcom: không thấy tỷ giá VND")?,
+        Err(e) => {
+            let last = last_rate(st, DCOM.slug).await?;
+            tracing::warn!(error = %e, "dcom: trang tỷ giá lỗi, dùng tỷ giá gần nhất");
+            last.ok_or(e)?
+        }
+    };
+    let html = f.page(base, "/vi/fee-rate", &robots).await?;
+    let bands = parse_dcom_fees(&html);
     // Chuyển khoản tức thì vào tài khoản ngân hàng VN (theo giới thiệu của hãng); ước tính thận trọng.
-    let sched = schedule(Tokyo, None, true, 30, 120, (0, 0), (23, 59));
-    save(st, &DCOM, sched, rate, &bands).await
+    let account = schedule(Tokyo, None, true, 30, 120, (0, 0), (23, 59));
+    // Nhận tiền mặt tại quầy: cùng bảng phí ("nhận bằng Căn cước công dân"), theo giờ ngân hàng VN.
+    let counter = schedule(Tokyo, None, false, 30, 120, (8, 0), (17, 0));
+    let mut new = false;
+    for (payout, sched) in [("VN_BANK_ACCOUNT", account), ("CASH_PICKUP", counter)] {
+        let spec = ProviderSpec { payout, ..DCOM };
+        let (_, added) = save(st, &spec, sched.clone(), rate.clone(), &bands).await?;
+        new |= added;
+        if let Some((deposit, limit)) = parse_dcom_atm(&html) {
+            let spec = ProviderSpec {
+                pay_in: "ATM_CASH",
+                cash_info: DCOM_ATM_INFO,
+                ..spec
+            };
+            let bands = with_deposit_fee(&bands, deposit, limit);
+            let (_, added) = save(st, &spec, sched, rate.clone(), &bands).await?;
+            new |= added;
+        }
+    }
+    Ok(new)
 }
+
+const DCOM_ATM_INFO: &str = "Nạp tiền mặt bằng thẻ DCOM tại ATM Seven Bank hoặc ATM Lawson. Phí nạp mỗi lần đã cộng vào phí trên thẻ. ATM Ngân hàng Bưu điện (Yucho) thu phí nạp cao hơn.";
 
 /// Bật khi Brastel trả 403 dù đã đi từ trang chủ: coi là từ chối, không gọi nữa tới khi khởi động lại.
 static BRASTEL_REFUSED: AtomicBool = AtomicBool::new(false);
@@ -706,7 +796,8 @@ pub async fn scrape_brastel(st: &AppState) -> anyhow::Result<bool> {
         (8, 0),
         (17, 0),
     );
-    save(st, &BRASTEL, sched, rate, &bands).await
+    let (_, new) = save(st, &BRASTEL, sched, rate, &bands).await?;
+    Ok(new)
 }
 
 /// Mở thẳng `/eng/rates` bị trả 403 (từ 23/12/2026), nên đi từ `/home` như người xem bình thường.
@@ -729,26 +820,31 @@ pub async fn scrape_e9pay(st: &AppState) -> anyhow::Result<bool> {
     let calc = "/cmm/calcExchangeRate.do?DEFRAY_AMOUNT=1000000&SEND_NATN_COD=KR&CRNCY_COD=KRW&RCVER_EXPECT_NATN_COD=VN03&RCVER_EXPECT_CRNCY_COD=VND&SIMULATION_YN=Y&OVSE_FEE_PROMOTION_YN=N";
     let quote = parse_e9pay_quote(&f.page(base, calc, &robots).await?)
         .context("e9pay: không đọc được báo giá VND")?;
-    let (fee, limit_usd) = parse_e9pay_fee(&f.page(base, "/service/outbound", &robots).await?)
-        .context("e9pay: không thấy phí/hạn mức chuyển khoản Việt Nam")?;
-    let limit_max = (limit_usd * quote.krw_per_usd).floor();
-    // Phí cố định mỗi giao dịch, không chia bậc; số tiền phải lớn hơn phí (phí trừ vào tiền nạp).
-    let bands = [FeeBand {
-        min: fee + Decimal::ONE,
-        max: limit_max,
-        fee,
-    }];
+    let html = f.page(base, "/service/outbound", &robots).await?;
+    let seoul = chrono_tz::Asia::Seoul;
     // Hãng ghi "24시간 365일", không công bố thời gian về Việt Nam: ước tính thận trọng.
-    let sched = schedule(
-        chrono_tz::Asia::Seoul,
-        None,
-        true,
-        30,
-        120,
-        (0, 0),
-        (23, 59),
-    );
-    save(st, &E9PAY, sched, quote.rate, &bands).await
+    let account = schedule(seoul, None, true, 30, 120, (0, 0), (23, 59));
+    // "캐시픽업": người nhà tới ngân hàng ở Việt Nam nhận tiền, theo giờ làm việc.
+    let counter = schedule(seoul, None, false, 30, 120, (8, 0), (17, 0));
+    let mut new = false;
+    // Hai cách dùng chung tỷ giá: báo giá VN03 (tài khoản) và VN06 (tiền mặt) giống nhau (23/12/2026).
+    for (payout, method, sched) in [
+        ("VN_BANK_ACCOUNT", E9PAY_ACCOUNT, account),
+        ("CASH_PICKUP", E9PAY_CASH, counter),
+    ] {
+        let (fee, limit_usd) = parse_e9pay_fee(&html, method)
+            .with_context(|| format!("e9pay: không thấy phí/hạn mức của {payout}"))?;
+        // Phí cố định mỗi giao dịch, không chia bậc; số tiền phải lớn hơn phí (phí trừ vào tiền nạp).
+        let bands = [FeeBand {
+            min: fee + Decimal::ONE,
+            max: (limit_usd * quote.krw_per_usd).floor(),
+            fee,
+        }];
+        let spec = ProviderSpec { payout, ..E9PAY };
+        let (_, added) = save(st, &spec, sched, quote.rate.clone(), &bands).await?;
+        new |= added;
+    }
+    Ok(new)
 }
 
 pub async fn scrape_cross(st: &AppState) -> anyhow::Result<bool> {
@@ -777,7 +873,20 @@ pub async fn scrape_cross(st: &AppState) -> anyhow::Result<bool> {
     }];
     // Hãng ghi "은행계좌 1분 이내" (về tài khoản ngân hàng trong 1 phút).
     let sched = schedule(chrono_tz::Asia::Seoul, None, true, 1, 5, (0, 0), (23, 59));
-    save(st, &CROSS, sched, page.rate, &bands).await
+    let (product_id, new) = save(st, &CROSS, sched, page.rate, &bands).await?;
+    let promo = AutoPromo {
+        title: "Miễn phí lần chuyển đầu tiên",
+        kind: "FEE_WAIVER",
+        value: Decimal::ZERO,
+        new_customer_only: true,
+        terms: "Trang của Cross ghi: miễn phí chuyển tiền cho lần gửi đầu tiên.".into(),
+        source_url: CROSS.product_url,
+    };
+    let current = page.first_free.then_some(&promo);
+    if sync_promo(&st.pool, product_id, current).await? {
+        st.compare_cache.bump();
+    }
+    Ok(new)
 }
 
 /// Chạy các hãng tuần tự; lỗi của hãng này không chặn hãng khác.
@@ -956,8 +1065,17 @@ mod tests {
             <div class="desc"><div class="left_box"><div class="box"><p>1회 송금 한도</p><span>$ 5,000</span></div>
             <div class="box"><p>건당 수수료</p><span>₩ 5,000</span></div></div></div></dd></dl>
             <dl><dd><p>캐시픽업</p><p>건당 수수료</p><span>₩ 7,000</span></dd></dl>"#;
-        assert_eq!(parse_e9pay_fee(html), Some((dec!(5000), dec!(5000))));
-        assert_eq!(parse_e9pay_fee("<html></html>"), None);
+        assert_eq!(
+            parse_e9pay_fee(html, E9PAY_ACCOUNT),
+            Some((dec!(5000), dec!(5000)))
+        );
+        assert_eq!(parse_e9pay_fee("<html></html>", E9PAY_ACCOUNT), None);
+        let cash = r#"<dl><dd><p>캐시픽업</p><span>베트남 현지 은행에 직접 찾아가 돈을 수령하는 송금 서비스입니다.</span>
+            <p>1회 송금 한도</p><span>$ 5,000</span><p>건당 수수료</p><span>₩ 7,000</span></dd></dl>"#;
+        assert_eq!(
+            parse_e9pay_fee(cash, E9PAY_CASH),
+            Some((dec!(7000), dec!(5000)))
+        );
     }
 
     #[test]
@@ -969,6 +1087,9 @@ mod tests {
         let p = parse_cross(html).unwrap();
         assert_eq!(p.rate.rate, dec!(19.349471));
         assert_eq!(p.fee, dec!(5000));
+        assert!(p.first_free);
+        let plain = html.replace(", 첫 송금은 수수료 면제", "");
+        assert!(!parse_cross(&plain).unwrap().first_free);
         assert_eq!(p.min_vnd, Some(dec!(200000)));
         assert_eq!(p.max_vnd, Some(dec!(100000000)));
         assert_eq!(
@@ -976,6 +1097,28 @@ mod tests {
             Some(Utc.with_ymd_and_hms(2026, 12, 23, 13, 8, 0).unwrap())
         );
         assert!(parse_cross("<p>không có gì</p>").is_none());
+    }
+
+    #[test]
+    fn dcom_atm_deposit() {
+        // Rút gọn từ HTML thật của /vi/fee-rate ngày 22/12/2026 (cột: Lawson, Yucho, Seven Bank).
+        let html = r#"<h2>PHÍ NẠP VÀ RÚT TIỀN BẰNG THẺ DCOM</h2><table><tr><td>Nạp tiền</td>
+            <td><b>¥150</b><br>(Tối đa 50万円/giao dịch)</td>
+            <td><b>Dưới ¥110,000: ¥330<br>Trên ¥110,000: ¥450</b><br>(Tối đa 100万円/giao dịch)</td>
+            <td><b>¥150</b><br>(Tối đa ¥500,000/giao dịch)</td></tr>
+            <tr><td>Rút tiền</td><td><b>¥250</b></td></tr></table>"#;
+        assert_eq!(parse_dcom_atm(html), Some((dec!(150), dec!(500000))));
+        assert_eq!(parse_dcom_atm("<h2>khác</h2>"), None);
+        let bands = with_deposit_fee(&parse_dcom_fees(DCOM_FEES), dec!(150), dec!(500000));
+        let got: Vec<_> = bands.iter().map(|b| (b.min, b.max, b.fee)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (dec!(1000), dec!(30000), dec!(550)),
+                (dec!(30001), dec!(250000), dec!(1150)),
+                (dec!(250001), dec!(498250), dec!(1900)),
+            ]
+        );
     }
 
     #[test]

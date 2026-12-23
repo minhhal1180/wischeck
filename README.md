@@ -53,10 +53,10 @@ Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck ingest`
 | Tỷ giá thị trường JPY/KRW/CNY → VND | Wise Comparison API (JPY, CNY, thời gian thực); open.er-api.com, dự phòng fawazahmed0/currency-api (kèm 90 ngày lịch sử, tự nạp cho hành lang mới) | Mỗi giờ |
 | Mốc "đổi qua ngân hàng" | Bảng tỷ giá XML công khai của Vietcombank (mua chuyển khoản JPY, KRW, CNY) | Mỗi giờ |
 | JP · **Wise** | [Wise Comparison API v4](https://docs.wise.com/api-reference/comparison), 6 mức số tiền để dựng biểu phí | Mỗi giờ |
-| JP · **DCOM** | `sendmoney.co.jp/vi/fx-rate`, `/vi/fee-rate` (chữ trong HTML) | Mỗi giờ |
+| JP · **DCOM** | `sendmoney.co.jp/vi/fx-rate`, `/vi/fee-rate` (chữ trong HTML): nộp bằng chuyển khoản hoặc tiền mặt tại ATM, nhận vào tài khoản hoặc tiền mặt. Trang tỷ giá lỗi thì dùng tỷ giá gần nhất, giữ giờ gốc | Mỗi giờ |
 | JP · **Brastel Remit** | `brastelremit.jp/home` → `/eng/rates` → `/eng/fees` (chữ trong HTML; trang không cho mở thẳng nên đi từ trang chủ; bỏ qua giờ bảo trì) | Mỗi giờ |
-| KR · **E9pay** | JSON `e9pay.co.kr/cmm/calcExchangeRate.do` (GET, chính trang chủ dùng) + phí/hạn mức chữ trong `/service/outbound` | Mỗi giờ |
-| KR · **Cross** | `crossenf.com/ko/remittance/vietnam` (chữ trong HTML) | Mỗi giờ |
+| KR · **E9pay** | JSON `e9pay.co.kr/cmm/calcExchangeRate.do` (GET, chính trang chủ dùng) + phí/hạn mức chữ trong `/service/outbound`: nhận vào tài khoản hoặc tiền mặt | Mỗi giờ |
+| KR · **Cross** | `crossenf.com/ko/remittance/vietnam` (chữ trong HTML), kèm ưu đãi miễn phí lần đầu nếu trang còn ghi | Mỗi giờ |
 | CN · **Wise** (CNY) | Wise Comparison API v4 — kèm điều kiện: chỉ người không phải công dân Trung Quốc đại lục, có hồ sơ thuế, chuyển vào tài khoản đứng tên mình | Mỗi giờ |
 
 Thu thập HTML/JSON theo FR-ING-006: chỉ các hãng đã kiểm tra điều khoản sử dụng và `robots.txt` (22–23/12/2026), User-Agent `WischeckBot`, kiểm tra `robots.txt` mỗi lượt, cách nhau ≥ 10 giây, tối đa 1 lần/giờ, chỉ lưu con số. Tỷ giá lệch > 5% so với tỷ giá thị trường vào trạng thái chờ duyệt.

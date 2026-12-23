@@ -107,6 +107,7 @@ struct PromoRow {
     terms: String,
     source_url: String,
     status: String,
+    origin: String,
 }
 
 struct PromoView {
@@ -156,7 +157,7 @@ async fn promos(State(st): State<AppState>, v: Viewer, Query(q): Query<PromoQuer
     done(async {
         let rows = sqlx::query_as::<_, PromoRow>(
             "select pr.id, pv.name as provider, pv.slug as provider_slug, p.pay_in, p.payout, pr.title, pr.kind, pr.value, pr.code,
-                    pr.new_customer_only, pr.ends_at, pr.terms, pr.source_url, pr.status
+                    pr.new_customer_only, pr.ends_at, pr.terms, pr.source_url, pr.status, pr.origin
              from promos pr join products p on p.id = pr.product_id join providers pv on pv.id = p.provider_id
              where pr.status in ('ACTIVE', 'UNDER_REVIEW') and pr.starts_at <= now() and pr.ends_at > now()
                and pv.status = 'ACTIVE' and p.status = 'ACTIVE'
@@ -177,7 +178,11 @@ async fn promos(State(st): State<AppState>, v: Viewer, Query(q): Query<PromoQuer
             benefit: benefit(&r.kind, r.value),
             code: r.code.unwrap_or_default(),
             new_customer_only: r.new_customer_only,
-            ends: fmt::when(r.ends_at, eta::VN_TZ),
+            ends: if r.origin == "AUTO" {
+                "Đang có trên trang của hãng".into()
+            } else {
+                format!("Hết hạn {}", fmt::when(r.ends_at, eta::VN_TZ))
+            },
             terms: r.terms,
             source_url: r.source_url,
             under_review: r.status == "UNDER_REVIEW",

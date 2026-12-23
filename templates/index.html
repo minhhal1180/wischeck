@@ -42,19 +42,20 @@
         <fieldset class="field">
           <legend class="lb">Cách nộp tiền</legend>
           <div class="chips">
-            {% for c in pay_in %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}" {% if c.checked %}checked{% endif %}><label for="{{ c.id }}"><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
+            {% for c in pay_in %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}"{% if c.checked %} checked{% endif %}{% if !c.available %} disabled{% endif %}><label for="{{ c.id }}"{% if !c.available %} title="Chưa có hãng nào công bố giá cho cách này"{% endif %}><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
           </div>
         </fieldset>
         <fieldset class="field">
           <legend class="lb">Người nhà nhận qua</legend>
           <div class="chips">
-            {% for c in payout %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}" {% if c.checked %}checked{% endif %}><label for="{{ c.id }}"><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
+            {% for c in payout %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}"{% if c.checked %} checked{% endif %}{% if !c.available %} disabled{% endif %}><label for="{{ c.id }}"{% if !c.available %} title="Chưa có hãng nào công bố giá cho cách này"{% endif %}><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
           </div>
+          <p class="cap">Cách màu xám: chưa có hãng nào công bố giá cho tuyến này.</p>
         </fieldset>
         <fieldset class="field">
           <legend class="lb">Tốc độ</legend>
           <div class="chips">
-            {% for c in speed %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}" {% if c.checked %}checked{% endif %}><label for="{{ c.id }}"><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
+            {% for c in speed %}<div class="chip"><input type="checkbox" id="{{ c.id }}" name="{{ c.name }}" value="{{ c.value }}"{% if c.checked %} checked{% endif %}{% if !c.available %} disabled{% endif %}><label for="{{ c.id }}"{% if !c.available %} title="Chưa có hãng nào công bố giá cho cách này"{% endif %}><svg class="icon s"><use href="#i-check"/></svg>{{ c.label }}</label></div>{% endfor %}
           </div>
         </fieldset>
         <label class="ck small"><input type="checkbox" class="sw-t" id="promos" name="promos" value="on" {% if apply_promos %}checked{% endif %}>Áp dụng ưu đãi người mới</label>

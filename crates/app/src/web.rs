@@ -44,6 +44,8 @@ pub struct Chip {
     pub value: String,
     pub label: &'static str,
     pub checked: bool,
+    /// Có hãng nào trên hành lang này dùng cách đó không (không có thì khóa ô lọc).
+    pub available: bool,
 }
 
 pub struct CardView {
@@ -401,6 +403,7 @@ fn chips<T: serde::Serialize + Copy + PartialEq>(
     all: &[T],
     label: fn(T) -> &'static str,
     selected: &[T],
+    available: impl Fn(&str) -> bool,
 ) -> Vec<Chip> {
     all.iter()
         .map(|&v| {
@@ -410,6 +413,7 @@ fn chips<T: serde::Serialize + Copy + PartialEq>(
                 name,
                 label: label(v),
                 checked: selected.contains(&v),
+                available: selected.contains(&v) || available(&value),
                 value,
             }
         })
@@ -494,6 +498,9 @@ async fn index(
     use PayInMethod as I;
     use PayoutMethod as O;
     let quick_base = corridor.default_amount;
+    let methods = db::corridor_methods(&st.pool, &corridor.code)
+        .await
+        .unwrap_or_default();
     let trend = service::trend(&st, &corridor.pair(), 30, Utc::now())
         .await
         .ok()
@@ -535,12 +542,14 @@ async fn index(
             ],
             pay_in_label,
             &filters.pay_in,
+            |v| methods.is_empty() || methods.iter().any(|(i, _)| i == v),
         ),
         payout: chips(
             "payout",
             &[O::VnBankAccount, O::Momo, O::Zalopay, O::CashPickup],
             payout_label,
             &filters.payout,
+            |v| methods.is_empty() || methods.iter().any(|(_, o)| o == v),
         ),
         speed: chips(
             "speed",
@@ -551,6 +560,7 @@ async fn index(
             ],
             speed_label,
             &filters.speed,
+            |_| true,
         ),
         quick: [Decimal::new(5, 1), Decimal::ONE, Decimal::TWO]
             .iter()

@@ -260,6 +260,8 @@ pub struct ProviderSpec {
     pub logo: &'static str,
     /// Điều kiện sử dụng hiển thị trên thẻ kết quả (rỗng nếu không có).
     pub notice: &'static str,
+    /// Hướng dẫn nộp tiền mặt (rỗng thì giữ nội dung đang có, kể cả do quản trị viên nhập).
+    pub cash_info: &'static str,
 }
 
 /// Tạo (hoặc bật lại) nhà cung cấp, giấy phép, mục tra cứu giấy phép và sản phẩm; cập nhật lịch
@@ -326,21 +328,23 @@ pub async fn upsert_product(
     .await?;
     let product_id = match existing {
         Some((id,)) => {
-            sqlx::query("update products set schedule = $2, limit_min = $3, limit_max = $4, fee_mode = $5, notice = $6, status = 'ACTIVE' where id = $1")
+            sqlx::query("update products set schedule = $2, limit_min = $3, limit_max = $4, fee_mode = $5, notice = $6,
+                         cash_payin_info = case when $7 = '' then cash_payin_info else $7 end, status = 'ACTIVE' where id = $1")
                 .bind(id)
                 .bind(Json(schedule))
                 .bind(limit_min)
                 .bind(limit_max)
                 .bind(spec.fee_mode)
                 .bind(spec.notice)
+                .bind(spec.cash_info)
                 .execute(pool)
                 .await?;
             id
         }
         None => {
             let (id,): (Uuid,) = sqlx::query_as(
-                "insert into products (provider_id, corridor_code, pay_in, payout, fee_mode, limit_min, limit_max, schedule, website_url, notice)
-                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                "insert into products (provider_id, corridor_code, pay_in, payout, fee_mode, limit_min, limit_max, schedule, website_url, notice, cash_payin_info)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                  returning id",
             )
             .bind(provider_id)
@@ -353,12 +357,65 @@ pub async fn upsert_product(
             .bind(Json(schedule))
             .bind(spec.product_url)
             .bind(spec.notice)
+            .bind(spec.cash_info)
             .fetch_one(pool)
             .await?;
             id
         }
     };
     Ok(product_id)
+}
+
+/// Ưu đãi đọc được từ chính trang của hãng khi kéo tỷ giá.
+pub struct AutoPromo {
+    pub title: &'static str,
+    /// Loại ưu đãi như trong bảng `promos` (`FEE_WAIVER`…).
+    pub kind: &'static str,
+    pub value: Decimal,
+    pub new_customer_only: bool,
+    pub terms: String,
+    pub source_url: &'static str,
+}
+
+/// Đồng bộ ưu đãi tự động của một sản phẩm: còn trên trang thì gia hạn 3 ngày, không còn thì ngừng.
+/// Ưu đãi nhập tay không bị đụng tới; ưu đãi quản trị viên đã tắt thì không tự bật lại.
+/// Trả `true` khi có ưu đãi mới hoặc vừa ngừng.
+pub async fn sync_promo(
+    pool: &sqlx::PgPool,
+    product_id: Uuid,
+    promo: Option<&AutoPromo>,
+) -> anyhow::Result<bool> {
+    let Some(p) = promo else {
+        let r = sqlx::query(
+            "update promos set status = 'EXPIRED', ends_at = least(ends_at, now())
+             where product_id = $1 and origin = 'AUTO' and status <> 'EXPIRED'",
+        )
+        .bind(product_id)
+        .execute(pool)
+        .await?;
+        return Ok(r.rows_affected() > 0);
+    };
+    // `ends_at` đã qua = do hệ thống ngừng (bật lại được); còn hạn mà EXPIRED = quản trị viên tắt.
+    let (inserted,): (bool,) = sqlx::query_as(
+        "insert into promos (product_id, title, kind, value, new_customer_only, ends_at, terms, source_url, origin)
+         values ($1, $2, $3, $4, $5, now() + interval '3 days', $6, $7, 'AUTO')
+         on conflict (product_id, title) where origin = 'AUTO' do update
+         set kind = excluded.kind, value = excluded.value, new_customer_only = excluded.new_customer_only,
+             ends_at = excluded.ends_at, terms = excluded.terms, source_url = excluded.source_url,
+             status = case when promos.status = 'EXPIRED' and promos.ends_at <= now() then 'ACTIVE'
+                           else promos.status end
+         returning (xmax = 0)",
+    )
+    .bind(product_id)
+    .bind(p.title)
+    .bind(p.kind)
+    .bind(p.value)
+    .bind(p.new_customer_only)
+    .bind(&p.terms)
+    .bind(p.source_url)
+    .fetch_one(pool)
+    .await?;
+    Ok(inserted)
 }
 
 /// Ghi biểu phí (phiên bản mới chỉ khi phí đổi) và tỷ giá (bỏ qua nếu đã có bản cùng thời điểm).
@@ -422,6 +479,7 @@ const WISE: ProviderSpec = ProviderSpec {
     product_url: "https://wise.com/jp/",
     logo: "/static/img/providers/wise.png",
     notice: "",
+    cash_info: "",
 };
 
 /// Wise từ Trung Quốc: thanh toán qua Lakala (拉卡拉), đối tác thanh toán được PBOC cấp phép
@@ -443,6 +501,7 @@ const WISE_CN: ProviderSpec = ProviderSpec {
     product_url: "https://wise.com/help/articles/2955298/guide-to-cny-transfers",
     logo: "/static/img/providers/wise.png",
     notice: "Chỉ dành cho người không phải công dân Trung Quốc đại lục, đang/đã làm việc ở Trung Quốc, có hồ sơ nộp thuế 3 năm gần nhất; chỉ chuyển vào tài khoản đứng tên chính mình (không chuyển thẳng cho người nhà).",
+    cash_info: "",
 };
 
 /// Một tuyến Wise cần kéo: đồng tiền gửi, các mức số tiền mẫu, mức tham chiếu, hạn mức.

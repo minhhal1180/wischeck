@@ -374,6 +374,7 @@ pub trait RateSource: Send + Sync {
 | FR-PRM-002 | Job hết hạn chạy mỗi 5 phút; ưu đãi hết hạn không được áp dụng (BR-04) | M |
 | FR-PRM-003 | Người dùng báo "mã không dùng được"; ≥ 3 lần/24 giờ thì đặt `UNDER_REVIEW` | S |
 | FR-PRM-004 | Người dùng gửi ưu đãi mới (vào hàng chờ duyệt) | C |
+| FR-PRM-005 | Ưu đãi hãng ghi trên chính trang đang thu thập được đọc tự động mỗi giờ (`origin = AUTO`): còn trên trang thì gia hạn 3 ngày, bị gỡ thì ngừng; ưu đãi quản trị viên đã tắt không tự bật lại | S |
 
 ### 4.11 RMD — Nhắc nhở & ngày gửi (F07) · P3
 | Mã | Yêu cầu | Ưu tiên |

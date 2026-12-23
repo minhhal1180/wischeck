@@ -222,6 +222,20 @@ struct PromoRow {
     max_amount: Option<Decimal>,
 }
 
+/// Các cặp (cách nộp, cách nhận) đang có hãng công bố giá trên một hành lang, dùng cho bộ lọc.
+pub async fn corridor_methods(
+    pool: &PgPool,
+    corridor: &str,
+) -> sqlx::Result<Vec<(String, String)>> {
+    sqlx::query_as(
+        "select distinct p.pay_in, p.payout from products p join providers pv on pv.id = p.provider_id
+         where p.corridor_code = $1 and p.status = 'ACTIVE' and pv.status = 'ACTIVE'",
+    )
+    .bind(corridor)
+    .fetch_all(pool)
+    .await
+}
+
 async fn load_promos(
     pool: &PgPool,
     corridor: &str,
