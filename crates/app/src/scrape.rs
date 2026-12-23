@@ -19,6 +19,7 @@ use chrono_tz::Asia::Tokyo;
 use domain::FeeTier;
 use rust_decimal::Decimal;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub const USER_AGENT: &str = "WischeckBot/0.3 (+https://wischeck.tech/phuong-phap)";
@@ -403,24 +404,91 @@ pub fn needs_review(rate: Decimal, mid: Option<Decimal>) -> bool {
 // Mạng + ghi CSDL
 // ---------------------------------------------------------------------------
 
+/// Phiên xem trang: cookie nhận từ trang vào và địa chỉ trang vừa mở.
+struct Session {
+    cookie: String,
+    referer: String,
+}
+
+/// Header `Cookie` từ các `Set-Cookie`: chỉ giữ `tên=giá trị`, bỏ thuộc tính (path, HttpOnly…).
+pub fn cookie_header<'a>(set_cookie: impl Iterator<Item = &'a str>) -> String {
+    set_cookie
+        .filter_map(|c| c.split(';').next())
+        .map(str::trim)
+        .filter(|c| c.contains('='))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Hãng trả 403 (từ chối truy cập).
+fn is_forbidden(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<reqwest::Error>()
+        .and_then(|e| e.status())
+        .is_some_and(|s| s == reqwest::StatusCode::FORBIDDEN)
+}
+
 struct Fetcher<'a> {
     http: &'a reqwest::Client,
     last: Option<std::time::Instant>,
+    session: Option<Session>,
 }
 
-impl Fetcher<'_> {
+impl<'a> Fetcher<'a> {
+    fn new(http: &'a reqwest::Client) -> Self {
+        Fetcher {
+            http,
+            last: None,
+            session: None,
+        }
+    }
+
     async fn get(&mut self, url: &str) -> anyhow::Result<reqwest::Response> {
         if let Some(t) = self.last {
             let wait = MIN_GAP.saturating_sub(t.elapsed());
             tokio::time::sleep(wait).await;
         }
         self.last = Some(std::time::Instant::now());
-        Ok(self
+        let mut req = self
             .http
             .get(url)
-            .header(reqwest::header::USER_AGENT, USER_AGENT)
-            .send()
-            .await?)
+            .header(reqwest::header::USER_AGENT, USER_AGENT);
+        if let Some(s) = &self.session {
+            req = req.header(reqwest::header::REFERER, s.referer.as_str());
+            if !s.cookie.is_empty() {
+                req = req.header(reqwest::header::COOKIE, s.cookie.as_str());
+            }
+        }
+        Ok(req.send().await?)
+    }
+
+    fn allowed(path: &str, robots: &Option<String>) -> anyhow::Result<()> {
+        if let Some(rb) = robots {
+            anyhow::ensure!(
+                robots_allowed(rb, USER_AGENT, path),
+                "robots.txt không cho phép {path}"
+            );
+        }
+        Ok(())
+    }
+
+    /// Vào từ trang chủ như người xem: giữ cookie phiên, các trang sau ghi đúng trang vừa mở.
+    /// Dùng cho trang không cho mở thẳng trang con. Vẫn tự giới thiệu là `WischeckBot`.
+    async fn enter(
+        &mut self,
+        base: &str,
+        path: &str,
+        robots: &Option<String>,
+    ) -> anyhow::Result<()> {
+        Self::allowed(path, robots)?;
+        let url = format!("{base}{path}");
+        let r = self.get(&url).await?.error_for_status()?;
+        let cookies = r.headers().get_all(reqwest::header::SET_COOKIE);
+        let cookie = cookie_header(cookies.iter().filter_map(|v| v.to_str().ok()));
+        self.session = Some(Session {
+            cookie,
+            referer: url,
+        });
+        Ok(())
     }
 
     /// Đọc `robots.txt`; không có file thật (404, hoặc trả HTML) thì coi như cho phép.
@@ -444,18 +512,13 @@ impl Fetcher<'_> {
         path: &str,
         robots: &Option<String>,
     ) -> anyhow::Result<String> {
-        if let Some(rb) = robots {
-            anyhow::ensure!(
-                robots_allowed(rb, USER_AGENT, path),
-                "robots.txt không cho phép {path}"
-            );
+        Self::allowed(path, robots)?;
+        let url = format!("{base}{path}");
+        let body = self.get(&url).await?.error_for_status()?.text().await?;
+        if let Some(s) = &mut self.session {
+            s.referer = url;
         }
-        Ok(self
-            .get(&format!("{base}{path}"))
-            .await?
-            .error_for_status()?
-            .text()
-            .await?)
+        Ok(body)
     }
 }
 
@@ -604,10 +667,7 @@ async fn save(
 
 pub async fn scrape_dcom(st: &AppState) -> anyhow::Result<bool> {
     let base = "https://sendmoney.co.jp";
-    let mut f = Fetcher {
-        http: &st.http,
-        last: None,
-    };
+    let mut f = Fetcher::new(&st.http);
     let robots = f.robots(base).await?;
     let rate = parse_dcom_rate(&f.page(base, "/vi/fx-rate", &robots).await?)
         .context("dcom: không thấy tỷ giá VND")?;
@@ -617,22 +677,25 @@ pub async fn scrape_dcom(st: &AppState) -> anyhow::Result<bool> {
     save(st, &DCOM, sched, rate, &bands).await
 }
 
-// Tạm không lên lịch (xem `run_all`); giữ lại để bật lại khi được hãng cho phép.
-#[allow(dead_code)]
+/// Bật khi Brastel trả 403 dù đã đi từ trang chủ: coi là từ chối, không gọi nữa tới khi khởi động lại.
+static BRASTEL_REFUSED: AtomicBool = AtomicBool::new(false);
+
 pub async fn scrape_brastel(st: &AppState) -> anyhow::Result<bool> {
     anyhow::ensure!(
         !brastel_maintenance(Utc::now()),
         "brastel: đang giờ bảo trì, bỏ qua"
     );
-    let base = "https://www.brastelremit.jp";
-    let mut f = Fetcher {
-        http: &st.http,
-        last: None,
+    anyhow::ensure!(
+        !BRASTEL_REFUSED.load(Ordering::Relaxed),
+        "brastel: hãng đã từ chối (403), không gọi nữa"
+    );
+    let (rate, bands) = match brastel_pages(st).await {
+        Err(e) if is_forbidden(&e) => {
+            BRASTEL_REFUSED.store(true, Ordering::Relaxed);
+            return Err(e);
+        }
+        pages => pages?,
     };
-    let robots = f.robots(base).await?;
-    let rate = parse_brastel_rate(&f.page(base, "/eng/rates", &robots).await?)
-        .context("brastel: không thấy tỷ giá VND")?;
-    let bands = parse_brastel_fees(&f.page(base, "/eng/fees", &robots).await?);
     // Hãng không công bố thời gian cụ thể: ước tính thận trọng theo ngày làm việc.
     let sched = schedule(
         Tokyo,
@@ -646,12 +709,21 @@ pub async fn scrape_brastel(st: &AppState) -> anyhow::Result<bool> {
     save(st, &BRASTEL, sched, rate, &bands).await
 }
 
+/// Mở thẳng `/eng/rates` bị trả 403 (từ 23/12/2026), nên đi từ `/home` như người xem bình thường.
+async fn brastel_pages(st: &AppState) -> anyhow::Result<(PageRate, Vec<FeeBand>)> {
+    let base = "https://www.brastelremit.jp";
+    let mut f = Fetcher::new(&st.http);
+    let robots = f.robots(base).await?;
+    f.enter(base, "/home", &robots).await?;
+    let rate = parse_brastel_rate(&f.page(base, "/eng/rates", &robots).await?)
+        .context("brastel: không thấy tỷ giá VND")?;
+    let bands = parse_brastel_fees(&f.page(base, "/eng/fees", &robots).await?);
+    Ok((rate, bands))
+}
+
 pub async fn scrape_e9pay(st: &AppState) -> anyhow::Result<bool> {
     let base = "https://www.e9pay.co.kr";
-    let mut f = Fetcher {
-        http: &st.http,
-        last: None,
-    };
+    let mut f = Fetcher::new(&st.http);
     let robots = f.robots(base).await?;
     // Endpoint mà chính trang chủ gọi để hiển thị tỷ giá; GET thường trả JSON (đã kiểm tra 23/12/2026).
     let calc = "/cmm/calcExchangeRate.do?DEFRAY_AMOUNT=1000000&SEND_NATN_COD=KR&CRNCY_COD=KRW&RCVER_EXPECT_NATN_COD=VN03&RCVER_EXPECT_CRNCY_COD=VND&SIMULATION_YN=Y&OVSE_FEE_PROMOTION_YN=N";
@@ -681,10 +753,7 @@ pub async fn scrape_e9pay(st: &AppState) -> anyhow::Result<bool> {
 
 pub async fn scrape_cross(st: &AppState) -> anyhow::Result<bool> {
     let base = "https://www.crossenf.com";
-    let mut f = Fetcher {
-        http: &st.http,
-        last: None,
-    };
+    let mut f = Fetcher::new(&st.http);
     let robots = f.robots(base).await?;
     let page = parse_cross(&f.page(base, "/ko/remittance/vietnam", &robots).await?)
         .context("cross: không đọc được tỷ giá/phí Việt Nam")?;
@@ -717,9 +786,10 @@ pub async fn run_all(st: &AppState) {
         Ok(new) => tracing::info!(new, "scrape.dcom xong"),
         Err(e) => tracing::warn!(error = %e, "scrape.dcom lỗi"),
     }
-    // Brastel: tạm ngừng từ 23/12/2026. Trang trả 403 cho máy chủ (IP trung tâm dữ liệu) dù vẫn
-    // mở với mạng thường; coi đây là tín hiệu từ chối thu thập tự động nên không gửi request nữa.
-    // Giữ `scrape_brastel` để dùng lại nếu hãng cho phép.
+    match scrape_brastel(st).await {
+        Ok(new) => tracing::info!(new, "scrape.brastel xong"),
+        Err(e) => tracing::warn!(error = %e, "scrape.brastel lỗi"),
+    }
     match scrape_e9pay(st).await {
         Ok(new) => tracing::info!(new, "scrape.e9pay xong"),
         Err(e) => tracing::warn!(error = %e, "scrape.e9pay lỗi"),
@@ -906,6 +976,20 @@ mod tests {
             Some(Utc.with_ymd_and_hms(2026, 12, 23, 13, 8, 0).unwrap())
         );
         assert!(parse_cross("<p>không có gì</p>").is_none());
+    }
+
+    #[test]
+    fn cookies_keep_only_name_value() {
+        let set = [
+            "ASP.NET_SessionId=abc123; path=/; secure; HttpOnly; SameSite=Lax",
+            "lang=eng",
+            "; path=/",
+        ];
+        assert_eq!(
+            cookie_header(set.into_iter()),
+            "ASP.NET_SessionId=abc123; lang=eng"
+        );
+        assert_eq!(cookie_header(std::iter::empty()), "");
     }
 
     #[test]

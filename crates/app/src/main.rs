@@ -152,6 +152,7 @@ async fn main() -> anyhow::Result<()> {
             );
             for (name, res) in [
                 ("DCOM", scrape::scrape_dcom(&st).await),
+                ("Brastel", scrape::scrape_brastel(&st).await),
                 ("E9pay", scrape::scrape_e9pay(&st).await),
                 ("Cross", scrape::scrape_cross(&st).await),
             ] {
