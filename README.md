@@ -54,7 +54,7 @@ Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck ingest`
 | Mốc "đổi qua ngân hàng" | Bảng tỷ giá XML công khai của Vietcombank (mua chuyển khoản JPY, KRW, CNY) | Mỗi giờ |
 | JP · **Wise** | [Wise Comparison API v4](https://docs.wise.com/api-reference/comparison), 6 mức số tiền để dựng biểu phí | Mỗi giờ |
 | JP · **DCOM** | `sendmoney.co.jp/vi/fx-rate`, `/vi/fee-rate` (chữ trong HTML) | Mỗi giờ |
-| JP · **Brastel Remit** | `brastelremit.jp/eng/rates`, `/eng/fees` (chữ trong HTML; bỏ qua giờ bảo trì) | Mỗi giờ |
+| JP · **Brastel Remit** | `brastelremit.jp/eng/rates`, `/eng/fees` (chữ trong HTML) — **tạm ngừng** từ 23/12/2026: trang trả 403 cho máy chủ triển khai, coi là từ chối thu thập tự động | — |
 | KR · **E9pay** | JSON `e9pay.co.kr/cmm/calcExchangeRate.do` (GET, chính trang chủ dùng) + phí/hạn mức chữ trong `/service/outbound` | Mỗi giờ |
 | KR · **Cross** | `crossenf.com/ko/remittance/vietnam` (chữ trong HTML) | Mỗi giờ |
 | CN · **Wise** (CNY) | Wise Comparison API v4 — kèm điều kiện: chỉ người không phải công dân Trung Quốc đại lục, có hồ sơ thuế, chuyển vào tài khoản đứng tên mình | Mỗi giờ |

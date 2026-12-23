@@ -617,6 +617,8 @@ pub async fn scrape_dcom(st: &AppState) -> anyhow::Result<bool> {
     save(st, &DCOM, sched, rate, &bands).await
 }
 
+// Tạm không lên lịch (xem `run_all`); giữ lại để bật lại khi được hãng cho phép.
+#[allow(dead_code)]
 pub async fn scrape_brastel(st: &AppState) -> anyhow::Result<bool> {
     anyhow::ensure!(
         !brastel_maintenance(Utc::now()),
@@ -712,10 +714,9 @@ pub async fn run_all(st: &AppState) {
         Ok(new) => tracing::info!(new, "scrape.dcom xong"),
         Err(e) => tracing::warn!(error = %e, "scrape.dcom lỗi"),
     }
-    match scrape_brastel(st).await {
-        Ok(new) => tracing::info!(new, "scrape.brastel xong"),
-        Err(e) => tracing::warn!(error = %e, "scrape.brastel lỗi"),
-    }
+    // Brastel: tạm ngừng từ 23/12/2026. Trang trả 403 cho máy chủ (IP trung tâm dữ liệu) dù vẫn
+    // mở với mạng thường; coi đây là tín hiệu từ chối thu thập tự động nên không gửi request nữa.
+    // Giữ `scrape_brastel` để dùng lại nếu hãng cho phép.
     match scrape_e9pay(st).await {
         Ok(new) => tracing::info!(new, "scrape.e9pay xong"),
         Err(e) => tracing::warn!(error = %e, "scrape.e9pay lỗi"),
