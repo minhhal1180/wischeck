@@ -287,17 +287,22 @@ pub fn parse_e9pay_quote(body: &str) -> Option<E9payQuote> {
     if d["RESULT_COD"].as_str() != Some("S") {
         return None;
     }
-    let num = |k: &str| d[k].as_str().and_then(|s| Decimal::from_str(&s.replace(',', "")).ok());
+    let num = |k: &str| {
+        d[k].as_str()
+            .and_then(|s| Decimal::from_str(&s.replace(',', "")).ok())
+    };
     let sent = num("DEFRAY_AMOUNT")? - num("REMIT_FEE").unwrap_or_default();
     let received = num("LAST_RECPTN_AMOUNT").or_else(|| num("RCVER_EXPECT_RECPT_AMOUNT"))?;
     if sent <= Decimal::ZERO || received <= Decimal::ZERO {
         return None;
     }
     let updated_at = match (d["APPLC_EHGT_DT"].as_str(), d["APPLC_EHGT_TIME"].as_str()) {
-        (Some(dt), Some(tm)) => NaiveDateTime::parse_from_str(&format!("{dt}{tm:0>6}"), "%Y%m%d%H%M%S")
-            .ok()
-            .and_then(|n| chrono_tz::Asia::Seoul.from_local_datetime(&n).single())
-            .map(|t| t.with_timezone(&Utc)),
+        (Some(dt), Some(tm)) => {
+            NaiveDateTime::parse_from_str(&format!("{dt}{tm:0>6}"), "%Y%m%d%H%M%S")
+                .ok()
+                .and_then(|n| chrono_tz::Asia::Seoul.from_local_datetime(&n).single())
+                .map(|t| t.with_timezone(&Utc))
+        }
         _ => None,
     };
     Some(E9payQuote {
@@ -568,9 +573,7 @@ async fn save(
     let (tiers, min, max) = bands_to_tiers(bands).context("không đọc được bảng phí")?;
     // Cặp tiền của hành lang: "KR-VN-KRW-VND" → "KRW-VND".
     let pair = spec.corridor.splitn(3, '-').nth(2).unwrap_or("JPY-VND");
-    let mid = crate::db::latest_mid(&st.pool, pair)
-        .await?
-        .map(|m| m.rate);
+    let mid = crate::db::latest_mid(&st.pool, pair).await?.map(|m| m.rate);
     let review = needs_review(rate.rate, mid);
     if review {
         tracing::warn!(slug = spec.slug, rate = %rate.rate, ?mid, "tỷ giá lệch nhiều so với thị trường, chờ duyệt");
@@ -662,7 +665,15 @@ pub async fn scrape_e9pay(st: &AppState) -> anyhow::Result<bool> {
         fee,
     }];
     // Hãng ghi "24시간 365일", không công bố thời gian về Việt Nam: ước tính thận trọng.
-    let sched = schedule(chrono_tz::Asia::Seoul, None, true, 30, 120, (0, 0), (23, 59));
+    let sched = schedule(
+        chrono_tz::Asia::Seoul,
+        None,
+        true,
+        30,
+        120,
+        (0, 0),
+        (23, 59),
+    );
     save(st, &E9PAY, sched, quote.rate, &bands).await
 }
 
@@ -862,7 +873,10 @@ mod tests {
         let q = parse_e9pay_quote(body).unwrap();
         assert_eq!(q.rate.rate, dec!(19.441345));
         assert_eq!(q.krw_per_usd, dec!(1341.2136));
-        assert_eq!(q.rate.updated_at, Some(Utc.with_ymd_and_hms(2026, 12, 23, 11, 22, 33).unwrap()));
+        assert_eq!(
+            q.rate.updated_at,
+            Some(Utc.with_ymd_and_hms(2026, 12, 23, 11, 22, 33).unwrap())
+        );
         assert!(parse_e9pay_quote(r#"{"data":"{\"RESULT_COD\":\"F\"}"}"#).is_none());
         let html = r#"<div class="tit_box"><p>계좌송금</p><span>베트남 계좌로 바로 송금이 되는 계좌송금 서비스입니다.</span></div>
             <div class="desc"><div class="left_box"><div class="box"><p>1회 송금 한도</p><span>$ 5,000</span></div>
@@ -883,7 +897,10 @@ mod tests {
         assert_eq!(p.fee, dec!(5000));
         assert_eq!(p.min_vnd, Some(dec!(200000)));
         assert_eq!(p.max_vnd, Some(dec!(100000000)));
-        assert_eq!(p.rate.updated_at, Some(Utc.with_ymd_and_hms(2026, 12, 23, 13, 8, 0).unwrap()));
+        assert_eq!(
+            p.rate.updated_at,
+            Some(Utc.with_ymd_and_hms(2026, 12, 23, 13, 8, 0).unwrap())
+        );
         assert!(parse_cross("<p>không có gì</p>").is_none());
     }
 
