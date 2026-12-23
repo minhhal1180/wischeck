@@ -257,7 +257,10 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
             let (diff, base) = if std::ptr::eq(r, main) {
                 (r.delta_vs_best, "#1")
             } else {
-                (r.delta_vs_best - main.delta_vs_best, "cách tốt nhất của hãng")
+                (
+                    r.delta_vs_best - main.delta_vs_best,
+                    "cách tốt nhất của hãng",
+                )
             };
             CardView {
                 product_id: r.product_id.clone(),
@@ -348,8 +351,8 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
         match cards.last_mut() {
             Some(c) if c.rank == v.rank => {
                 // Hướng dẫn nộp tiền mặt giống nhau thì chỉ hiện một lần trên thẻ.
-                let repeated = c.cash_info == v.cash_info
-                    || c.alts.iter().any(|a| a.cash_info == v.cash_info);
+                let repeated =
+                    c.cash_info == v.cash_info || c.alts.iter().any(|a| a.cash_info == v.cash_info);
                 if repeated {
                     v.cash_info = None;
                 }
