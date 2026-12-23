@@ -57,7 +57,12 @@ pub struct CardView {
     pub logo: Option<String>,
     pub notice: Option<String>,
     pub method_line: String,
-    pub receive: String,
+    /// Con số chính của thẻ: SEND là số VND người nhà nhận, RECEIVE là số ngoại tệ phải trả.
+    pub amount_label: &'static str,
+    pub amount: String,
+    /// Dòng phụ ở chế độ RECEIVE: số VND người nhà nhận.
+    pub amount_sub: Option<String>,
+    pub best_label: &'static str,
     pub delta: Option<String>,
     pub summary: Option<String>,
     pub fee_line: String,
@@ -244,7 +249,24 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                     pay_in_label(r.pay_in_method),
                     payout_label(r.payout_method)
                 ),
-                receive: fmt::vnd(r.receive_amount),
+                amount_label: match resp.mode {
+                    ModeDto::Send => "Người nhà nhận",
+                    ModeDto::Receive => "Bạn phải trả",
+                },
+                amount: match resp.mode {
+                    ModeDto::Send => fmt::vnd(r.receive_amount),
+                    ModeDto::Receive => fmt::foreign(r.pay_amount, cur),
+                },
+                amount_sub: match resp.mode {
+                    ModeDto::Send => None,
+                    ModeDto::Receive => {
+                        Some(format!("Người nhà nhận {}", fmt::vnd(r.receive_amount)))
+                    }
+                },
+                best_label: match resp.mode {
+                    ModeDto::Send => "Nhận nhiều nhất",
+                    ModeDto::Receive => "Trả ít nhất",
+                },
                 delta: (r.eligible && r.delta_vs_best < Decimal::ZERO).then(|| match resp.mode {
                     ModeDto::Send => format!("−{} so với #1", fmt::vnd(-r.delta_vs_best)),
                     ModeDto::Receive => {
@@ -254,11 +276,7 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                 summary: cost_line(r),
                 fee_line: match resp.mode {
                     ModeDto::Send => format!("Phí {}", fmt::foreign(r.fee, cur)),
-                    ModeDto::Receive => format!(
-                        "Trả {} · phí {}",
-                        fmt::foreign(r.pay_amount, cur),
-                        fmt::foreign(r.fee, cur)
-                    ),
+                    ModeDto::Receive => format!("Đã gồm phí {}", fmt::foreign(r.fee, cur)),
                 },
                 rate_line: format!("Tỷ giá {}", fmt::rate(r.rate)),
                 eta_line: format!(
@@ -322,12 +340,12 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
         }),
         bank_line: resp.bank_reference.as_ref().map(|b| {
             let what = match (b.receive_amount, b.pay_amount) {
-                (Some(r), _) => format!("nhận khoảng {}", fmt::vnd(r)),
-                (_, Some(p)) => format!("cần khoảng {}", fmt::foreign(p, cur)),
-                _ => String::new(),
+                (Some(r), _) => format!("nhận khoảng {}, chưa trừ", fmt::vnd(r)),
+                (_, Some(p)) => format!("cần khoảng {}, chưa cộng", fmt::foreign(p, cur)),
+                _ => "chưa tính".to_string(),
             };
             format!(
-                "Đổi qua ngân hàng ({}, mua chuyển khoản 1 {} = {} đ): {}, chưa trừ phí chuyển của ngân hàng",
+                "Đổi qua ngân hàng ({}, mua chuyển khoản 1 {} = {} đ): {} phí chuyển của ngân hàng",
                 b.bank,
                 cur.code(),
                 fmt::rate(b.rate),

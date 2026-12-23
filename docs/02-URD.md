@@ -133,7 +133,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
    - Tỷ giá thị trường hiện tại kèm nguồn và giờ cập nhật.
    - Số VND tối đa có thể nhận theo tỷ giá thị trường (mốc chuẩn, chưa có phí).
    - Danh sách kênh **xếp theo thực nhận giảm dần**. Mỗi dòng hiển thị: logo, tên, nhãn giấy phép, **số VND thực nhận**, **tổng chi phí thực (VND)** = phí niêm yết + phí ẩn, tốc độ/ETA, phương thức nộp/nhận, ưu đãi (nếu có) và nút "Gửi với …".
-   - Dòng đầu gắn nhãn "Nhận nhiều nhất". Mỗi dòng sau hiển thị "Ít hơn X đ so với kênh tốt nhất".
+   - Dòng đầu gắn nhãn "Nhận nhiều nhất". Mỗi dòng sau hiển thị "−X đ so với #1". Ở chế độ "Nhà tôi nhận", số lớn nhất trên thẻ là số ngoại tệ phải trả (đã gồm phí), nhãn dòng đầu là "Trả ít nhất", dòng sau hiển thị "Trả thêm X so với #1".
 4. Người dùng có thể bật/tắt **"Áp dụng ưu đãi người mới"**. Khi bật, hệ thống tính lại theo ưu đãi phù hợp và ghi rõ "Chỉ áp dụng lần đầu".
 
 **Luồng thay thế**

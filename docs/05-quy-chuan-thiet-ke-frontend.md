@@ -326,7 +326,7 @@ Cao 24px, padding 8px, chữ 13px/600, **góc vuông**, có icon 14px.
 
 | Badge | Kiểu | Ví dụ |
 |---|---|---|
-| Nhận nhiều nhất | Nền `--c-action`, chữ trắng | icon `trophy` + "Nhận nhiều nhất" |
+| Nhận nhiều nhất | Nền `--c-action`, chữ trắng | icon `trophy` + "Nhận nhiều nhất" (chế độ "Nhà tôi nhận": "Trả ít nhất") |
 | Có giấy phép | Nền `--c-success-bg`, chữ `--c-success` | icon `shield-check` + "Có giấy phép" |
 | Tức thì / Trong ngày / 1–3 ngày | Nền `gray-100`, chữ `--c-text` | icon `clock` + "Tức thì" |
 | Có thể chưa cập nhật | Nền `--c-warning-bg`, chữ `--c-warning` | icon `triangle-alert` |

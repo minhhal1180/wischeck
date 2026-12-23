@@ -850,6 +850,25 @@ mod http_tests {
     }
 
     #[sqlx::test(migrations = "../../migrations")]
+    async fn receive_mode_highlights_amount_to_pay(pool: PgPool) {
+        let (app, _) = app(pool).await;
+        let main_amount = |html: &str| {
+            html.split_once("<p class=\"recv\">")
+                .and_then(|(_, r)| r.split_once("</p>"))
+                .map(|(a, _)| a.to_string())
+                .expect("có thẻ kết quả")
+        };
+        let (_, html) = get(&app, "/so-sanh?mode=RECEIVE&amount=10000000", true).await;
+        assert!(main_amount(&html).ends_with('¥'), "{}", main_amount(&html));
+        assert!(html.contains("Bạn phải trả") && html.contains("Trả ít nhất"));
+        assert!(html.contains("<p class=\"num\">Người nhà nhận 10.0"));
+        assert!(!html.contains("Nhận nhiều nhất"));
+        let (_, html) = get(&app, "/so-sanh?mode=SEND&amount=100000", true).await;
+        assert!(main_amount(&html).ends_with('đ'), "{}", main_amount(&html));
+        assert!(html.contains("Nhận nhiều nhất") && !html.contains("Bạn phải trả"));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
     async fn compare_includes_bank_reference(pool: PgPool) {
         let (app, st) = app(pool).await;
         sqlx::query("insert into bank_rates (bank, currency, captured_at, buy_transfer) values ('VIETCOMBANK', 'JPY', now(), 157.03)")

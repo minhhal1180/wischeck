@@ -17,7 +17,7 @@
 <article class="card{% if c.best %} best{% endif %}{% if !c.eligible %} off{% endif %}">
   <div class="ctop">
     <div class="badges">
-      {% if c.best %}<span class="badge b-best"><svg class="icon"><use href="#i-trophy"/></svg>Nhận nhiều nhất</span>{% endif %}
+      {% if c.best %}<span class="badge b-best"><svg class="icon"><use href="#i-trophy"/></svg>{{ c.best_label }}</span>{% endif %}
       {% if c.licensed %}<span class="badge b-ok"><svg class="icon"><use href="#i-shield"/></svg>Có giấy phép</span>{% endif %}
       <span class="badge b-speed"><svg class="icon"><use href="#i-clock"/></svg>{{ c.speed_label }}</span>
       {% if let Some(p) = c.promo %}<span class="badge b-promo">{{ p }}</span>{% endif %}
@@ -35,8 +35,9 @@
   <div class="alert a-warn"><svg class="icon"><use href="#i-alert"/></svg><span>{{ why }}</span></div>
   {% else %}
   <div>
-    <p class="small muted">Người nhà nhận</p>
-    <p class="recv">{{ c.receive }}</p>
+    <p class="small muted">{{ c.amount_label }}</p>
+    <p class="recv">{{ c.amount }}</p>
+    {% if let Some(s) = c.amount_sub %}<p class="num">{{ s }}</p>{% endif %}
     {% if let Some(d) = c.delta %}<p class="delta">{{ d }}</p>{% endif %}
   </div>
   <div class="facts">
