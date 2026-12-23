@@ -18,6 +18,7 @@ pub use rust_decimal;
 pub enum Currency {
     JPY,
     KRW,
+    CNY,
     TWD,
     USD,
     EUR,
@@ -29,7 +30,7 @@ impl Currency {
     pub const fn minor_units(self) -> u32 {
         match self {
             Currency::JPY | Currency::KRW | Currency::VND => 0,
-            Currency::TWD | Currency::USD | Currency::EUR => 2,
+            Currency::CNY | Currency::TWD | Currency::USD | Currency::EUR => 2,
         }
     }
 
@@ -42,6 +43,7 @@ impl Currency {
         match self {
             Currency::JPY => "JPY",
             Currency::KRW => "KRW",
+            Currency::CNY => "CNY",
             Currency::TWD => "TWD",
             Currency::USD => "USD",
             Currency::EUR => "EUR",
@@ -53,6 +55,8 @@ impl Currency {
         match self {
             Currency::JPY => "¥",
             Currency::KRW => "₩",
+            // Phân biệt với yên Nhật (¥).
+            Currency::CNY => "CN¥",
             Currency::TWD => "NT$",
             Currency::USD => "US$",
             Currency::EUR => "€",
@@ -64,6 +68,7 @@ impl Currency {
         Some(match s.to_ascii_uppercase().as_str() {
             "JPY" => Currency::JPY,
             "KRW" => Currency::KRW,
+            "CNY" => Currency::CNY,
             "TWD" => Currency::TWD,
             "USD" => Currency::USD,
             "EUR" => Currency::EUR,

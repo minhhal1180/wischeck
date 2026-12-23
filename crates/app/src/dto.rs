@@ -117,6 +117,8 @@ pub struct QuoteDto {
     pub promo: Option<AppliedPromo>,
     pub under_review: bool,
     pub cash_payin_info: String,
+    /// Điều kiện sử dụng đặc biệt (rỗng nếu không có).
+    pub notice: String,
     pub click_out_url: String,
 }
 

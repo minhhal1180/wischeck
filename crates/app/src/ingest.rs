@@ -8,7 +8,6 @@
 //! Tỷ giá thị trường (mid) vẫn lấy ở `jobs::poll_fx` (open.er-api.com, dự phòng currency-api).
 
 use crate::state::AppState;
-use anyhow::Context;
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use domain::FeeTier;
 use rust_decimal::Decimal;
@@ -20,7 +19,8 @@ pub const CORRIDOR: &str = "JP-VN-JPY-VND";
 pub const WISE_SLUG: &str = "wise";
 const WISE_API: &str = "https://api.wise.com/v4/comparisons/";
 /// Các mức số tiền (JPY) dùng để dựng biểu phí. Mức nào Wise không nhận thì bỏ qua.
-const WISE_SAMPLES: [i64; 6] = [10_000, 30_000, 100_000, 300_000, 1_000_000, 3_000_000];
+const WISE_SAMPLES_JPY: [i64; 6] = [10_000, 30_000, 100_000, 300_000, 1_000_000, 3_000_000];
+const WISE_SAMPLES_CNY: [i64; 6] = [500, 2_000, 5_000, 20_000, 100_000, 300_000];
 pub const VCB_URL: &str = "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx";
 pub const VCB_BANK: &str = "VIETCOMBANK";
 
@@ -169,12 +169,31 @@ pub fn parse_vcb(xml: &str, currency: &str) -> Option<BankRate> {
 // Ghi CSDL
 // ---------------------------------------------------------------------------
 
-/// Hành lang JP→VN (dùng chung với `seed`).
+/// Các hành lang về Việt Nam: (mã, nước gửi, tiền gửi, múi giờ, số tiền mặc định, thứ tự).
+/// Số tiền mặc định tương đương khoảng 16–20 triệu đồng.
+pub const CORRIDORS: [(&str, &str, &str, &str, i64, i32); 3] = [
+    (CORRIDOR, "JP", "JPY", "Asia/Tokyo", 100_000, 1),
+    ("KR-VN-KRW-VND", "KR", "KRW", "Asia/Seoul", 1_000_000, 2),
+    ("CN-VN-CNY-VND", "CN", "CNY", "Asia/Shanghai", 5_000, 3),
+];
+
+/// Tạo các hành lang còn thiếu (dùng chung với `seed`).
 pub async fn ensure_corridor(pool: &sqlx::PgPool) -> sqlx::Result<()> {
-    sqlx::query("insert into corridors (code, source_country, source_currency, target_currency, source_tz, default_amount) values ($1, 'JP', 'JPY', 'VND', 'Asia/Tokyo', 100000) on conflict do nothing")
-        .bind(CORRIDOR)
+    for (code, country, cur, tz, amount, order) in CORRIDORS {
+        sqlx::query(
+            "insert into corridors (code, source_country, source_currency, target_currency, source_tz, default_amount, sort_order)
+             values ($1, $2, $3, 'VND', $4, $5, $6)
+             on conflict (code) do update set sort_order = excluded.sort_order",
+        )
+        .bind(code)
+        .bind(country)
+        .bind(cur)
+        .bind(tz)
+        .bind(Decimal::from(amount))
+        .bind(order)
         .execute(pool)
         .await?;
+    }
     Ok(())
 }
 
@@ -222,6 +241,10 @@ fn wise_schedule(max_minutes: i64) -> serde_json::Value {
 
 /// Thông tin cố định của một nhà cung cấp thật và sản phẩm JP→VN của họ.
 pub struct ProviderSpec {
+    /// Hành lang của sản phẩm, ví dụ `JP-VN-JPY-VND`.
+    pub corridor: &'static str,
+    /// Nước cấp phép (trùng nước gửi của hành lang).
+    pub country: &'static str,
     pub slug: &'static str,
     pub name: &'static str,
     pub legal_name: &'static str,
@@ -235,6 +258,8 @@ pub struct ProviderSpec {
     pub product_url: &'static str,
     /// Ảnh trong `static/img/providers/` (biểu tượng chính thức của hãng).
     pub logo: &'static str,
+    /// Điều kiện sử dụng hiển thị trên thẻ kết quả (rỗng nếu không có).
+    pub notice: &'static str,
 }
 
 /// Tạo (hoặc bật lại) nhà cung cấp, giấy phép, mục tra cứu giấy phép và sản phẩm; cập nhật lịch
@@ -262,18 +287,23 @@ pub async fn upsert_product(
     .await?;
     sqlx::query(
         "insert into licenses (provider_id, country, regulator, license_type, license_no, status, verified_at, source_url)
-         select $1, 'JP', $2, 'Funds Transfer Service Provider (資金移動業)', $3, 'VERIFIED', now(), $4
-         where not exists (select 1 from licenses where provider_id = $1)",
+         select $1, $5, $2, $6, $3, 'VERIFIED', now(), $4
+         where not exists (select 1 from licenses where provider_id = $1 and country = $5)",
     )
     .bind(provider_id)
     .bind(spec.regulator)
     .bind(spec.license_no)
     .bind(spec.license_source)
+    .bind(spec.country)
+    .bind(match spec.country {
+        "KR" => "Small-amount overseas remittance (소액해외송금업)",
+        _ => "Funds Transfer Service Provider (資金移動業)",
+    })
     .execute(pool)
     .await?;
     sqlx::query(
         "insert into licensed_entities (name, name_normalized, country, regulator, license_no, source_url)
-         select $1, $2, 'JP', $3, $4, $5
+         select $1, $2, $6, $3, $4, $5
          where not exists (select 1 from licensed_entities where license_no = $4)",
     )
     .bind(spec.legal_name)
@@ -281,6 +311,7 @@ pub async fn upsert_product(
     .bind(spec.regulator)
     .bind(spec.license_no)
     .bind(spec.license_source)
+    .bind(spec.country)
     .execute(pool)
     .await?;
     let existing: Option<(Uuid,)> = sqlx::query_as(
@@ -288,31 +319,32 @@ pub async fn upsert_product(
          and pay_in = $3 and payout = $4 limit 1",
     )
     .bind(provider_id)
-    .bind(CORRIDOR)
+    .bind(spec.corridor)
     .bind(spec.pay_in)
     .bind(spec.payout)
     .fetch_optional(pool)
     .await?;
     let product_id = match existing {
         Some((id,)) => {
-            sqlx::query("update products set schedule = $2, limit_min = $3, limit_max = $4, fee_mode = $5, status = 'ACTIVE' where id = $1")
+            sqlx::query("update products set schedule = $2, limit_min = $3, limit_max = $4, fee_mode = $5, notice = $6, status = 'ACTIVE' where id = $1")
                 .bind(id)
                 .bind(Json(schedule))
                 .bind(limit_min)
                 .bind(limit_max)
                 .bind(spec.fee_mode)
+                .bind(spec.notice)
                 .execute(pool)
                 .await?;
             id
         }
         None => {
             let (id,): (Uuid,) = sqlx::query_as(
-                "insert into products (provider_id, corridor_code, pay_in, payout, fee_mode, limit_min, limit_max, schedule, website_url)
-                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                "insert into products (provider_id, corridor_code, pay_in, payout, fee_mode, limit_min, limit_max, schedule, website_url, notice)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                  returning id",
             )
             .bind(provider_id)
-            .bind(CORRIDOR)
+            .bind(spec.corridor)
             .bind(spec.pay_in)
             .bind(spec.payout)
             .bind(spec.fee_mode)
@@ -320,6 +352,7 @@ pub async fn upsert_product(
             .bind(limit_max)
             .bind(Json(schedule))
             .bind(spec.product_url)
+            .bind(spec.notice)
             .fetch_one(pool)
             .await?;
             id
@@ -374,6 +407,8 @@ pub async fn publish(
 }
 
 const WISE: ProviderSpec = ProviderSpec {
+    corridor: CORRIDOR,
+    country: "JP",
     slug: WISE_SLUG,
     name: "Wise",
     legal_name: "Wise Payments Japan K.K. (ワイズ・ペイメンツ・ジャパン株式会社)",
@@ -386,17 +421,83 @@ const WISE: ProviderSpec = ProviderSpec {
     fee_mode: "DEDUCTED",
     product_url: "https://wise.com/jp/",
     logo: "/static/img/providers/wise.png",
+    notice: "",
 };
 
-/// Kéo báo giá Wise, cập nhật biểu phí (chỉ tạo phiên bản mới khi phí đổi) và ghi tỷ giá.
+/// Wise từ Trung Quốc: thanh toán qua Lakala (拉卡拉), đối tác thanh toán được PBOC cấp phép
+/// (help article 2955298). Chỉ người không phải công dân Trung Quốc đại lục, đã/đang làm việc ở
+/// Trung Quốc, có hồ sơ thuế trong 3 năm; chỉ chuyển tới tài khoản đứng tên mình.
+const WISE_CN: ProviderSpec = ProviderSpec {
+    corridor: "CN-VN-CNY-VND",
+    country: "CN",
+    slug: WISE_SLUG,
+    name: "Wise",
+    legal_name: "Wise Payments Japan K.K. (ワイズ・ペイメンツ・ジャパン株式会社)",
+    website: "https://wise.com/",
+    regulator: "People's Bank of China — qua đối tác thanh toán Lakala (拉卡拉支付)",
+    license_no: "Đối tác thanh toán được PBOC cấp phép (theo Wise công bố)",
+    license_source: "https://wise.com/help/articles/2955298/guide-to-cny-transfers",
+    pay_in: "BANK_TRANSFER",
+    payout: "VN_BANK_ACCOUNT",
+    fee_mode: "DEDUCTED",
+    product_url: "https://wise.com/help/articles/2955298/guide-to-cny-transfers",
+    logo: "/static/img/providers/wise.png",
+    notice: "Chỉ dành cho người không phải công dân Trung Quốc đại lục, đang/đã làm việc ở Trung Quốc, có hồ sơ nộp thuế 3 năm gần nhất; chỉ chuyển vào tài khoản đứng tên chính mình (không chuyển thẳng cho người nhà).",
+};
+
+/// Một tuyến Wise cần kéo: đồng tiền gửi, các mức số tiền mẫu, mức tham chiếu, hạn mức.
+struct WiseRoute {
+    spec: &'static ProviderSpec,
+    currency: &'static str,
+    samples: &'static [i64],
+    reference: i64,
+    limit_max: Option<i64>,
+}
+
+const WISE_ROUTES: [WiseRoute; 2] = [
+    WiseRoute {
+        spec: &WISE,
+        currency: "JPY",
+        samples: &WISE_SAMPLES_JPY,
+        reference: 100_000,
+        limit_max: None,
+    },
+    WiseRoute {
+        spec: &WISE_CN,
+        currency: "CNY",
+        samples: &WISE_SAMPLES_CNY,
+        reference: 5_000,
+        // "Bank transfer from your Chinese bank app: Up to 300,000 CNY per transfer".
+        limit_max: Some(300_000),
+    },
+];
+
+/// Kéo báo giá Wise cho mọi tuyến; lỗi một tuyến không chặn tuyến khác. Trả tổng số báo giá.
 pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
+    let mut total = 0;
+    let mut errors = Vec::new();
+    for route in &WISE_ROUTES {
+        match ingest_wise_route(st, route).await {
+            Ok(n) => total += n,
+            Err(e) => errors.push(format!("{}: {e}", route.currency)),
+        }
+    }
+    anyhow::ensure!(errors.is_empty() || total > 0, "{}", errors.join("; "));
+    for e in &errors {
+        tracing::warn!(error = %e, "wise: một tuyến lỗi");
+    }
+    Ok(total)
+}
+
+/// Kéo báo giá Wise của một tuyến, cập nhật biểu phí (phiên bản mới chỉ khi phí đổi) và ghi tỷ giá.
+async fn ingest_wise_route(st: &AppState, route: &WiseRoute) -> anyhow::Result<usize> {
     let mut quotes = Vec::new();
-    for amt in WISE_SAMPLES {
+    for &amt in route.samples {
         let res = st
             .http
             .get(WISE_API)
             .query(&[
-                ("sourceCurrency", "JPY"),
+                ("sourceCurrency", route.currency),
                 ("targetCurrency", "VND"),
                 ("sendAmount", &amt.to_string()),
             ])
@@ -443,7 +544,7 @@ pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
 
     let reference = quotes
         .iter()
-        .find(|q| q.amount == Decimal::from(100_000))
+        .find(|q| q.amount == Decimal::from(route.reference))
         .unwrap_or(&quotes[0]);
     let rate = reference.rate;
     // Tỷ giá thị trường theo thời gian thực: Wise công bố markup so với tỷ giá thị trường
@@ -462,8 +563,14 @@ pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
     let tiers = tiers_from_samples(&samples);
 
     let pool = &st.pool;
-    let product_id =
-        upsert_product(pool, &WISE, &wise_schedule(max_minutes), Decimal::ONE, None).await?;
+    let product_id = upsert_product(
+        pool,
+        route.spec,
+        &wise_schedule(max_minutes),
+        Decimal::ONE,
+        route.limit_max.map(Decimal::from),
+    )
+    .await?;
     let now = Utc::now();
     publish(
         pool,
@@ -477,14 +584,15 @@ pub async fn ingest_wise(st: &AppState) -> anyhow::Result<usize> {
     )
     .await?;
     if let Some(mid) = mid {
-        crate::db::insert_mid(pool, "JPY-VND", now, mid, "wise.com (tỷ giá thị trường)").await?;
+        let pair = format!("{}-VND", route.currency);
+        crate::db::insert_mid(pool, &pair, now, mid, "wise.com (tỷ giá thị trường)").await?;
         crate::db::refresh_daily(pool).await?;
     }
     st.compare_cache.bump();
     Ok(quotes.len())
 }
 
-/// Kéo tỷ giá JPY của Vietcombank (mốc tham khảo "đổi qua ngân hàng").
+/// Kéo tỷ giá của Vietcombank cho mọi đồng tiền gửi đang có hành lang (mốc "đổi qua ngân hàng").
 pub async fn ingest_vcb(st: &AppState) -> anyhow::Result<bool> {
     let xml = st
         .http
@@ -494,20 +602,27 @@ pub async fn ingest_vcb(st: &AppState) -> anyhow::Result<bool> {
         .error_for_status()?
         .text()
         .await?;
-    let r = parse_vcb(&xml, "JPY").context("vietcombank: không thấy dòng JPY")?;
-    let res = sqlx::query(
-        "insert into bank_rates (bank, currency, captured_at, buy_cash, buy_transfer, sell, source_url)
-         values ($1, 'JPY', $2, $3, $4, $5, $6) on conflict do nothing",
-    )
-    .bind(VCB_BANK)
-    .bind(r.captured_at.unwrap_or_else(Utc::now))
-    .bind(r.buy_cash)
-    .bind(r.buy_transfer)
-    .bind(r.sell)
-    .bind(VCB_URL)
-    .execute(&st.pool)
-    .await?;
-    let inserted = res.rows_affected() > 0;
+    let mut inserted = false;
+    for c in crate::db::corridors(&st.pool).await? {
+        let Some(r) = parse_vcb(&xml, &c.source_currency) else {
+            tracing::warn!(currency = %c.source_currency, "vietcombank: không thấy dòng tỷ giá");
+            continue;
+        };
+        let res = sqlx::query(
+            "insert into bank_rates (bank, currency, captured_at, buy_cash, buy_transfer, sell, source_url)
+             values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing",
+        )
+        .bind(VCB_BANK)
+        .bind(&c.source_currency)
+        .bind(r.captured_at.unwrap_or_else(Utc::now))
+        .bind(r.buy_cash)
+        .bind(r.buy_transfer)
+        .bind(r.sell)
+        .bind(VCB_URL)
+        .execute(&st.pool)
+        .await?;
+        inserted |= res.rows_affected() > 0;
+    }
     if inserted {
         st.compare_cache.bump();
     }

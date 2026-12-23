@@ -51,9 +51,18 @@ pub fn spawn(st: AppState) {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
             loop {
                 tick.tick().await;
+                if let Err(e) = crate::ingest::ensure_corridor(&s.pool).await {
+                    tracing::warn!(error = %e, "ensure_corridor lỗi");
+                }
                 match poll_fx(&s).await {
                     Ok(n) => tracing::info!(inserted = n, "fx.poll xong"),
                     Err(e) => tracing::warn!(error = %e, "fx.poll lỗi"),
+                }
+                // Hành lang mới chưa có lịch sử: nạp 90 ngày (chỉ chạy khi thiếu).
+                match backfill_missing(&s).await {
+                    Ok(n) if n > 0 => tracing::info!(inserted = n, "fx.backfill hành lang mới"),
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!(error = %e, "fx.backfill lỗi"),
                 }
                 // Nguồn thật miễn phí: Wise (API so sánh), tỷ giá Vietcombank.
                 crate::ingest::run_all(&s).await;
@@ -155,9 +164,14 @@ async fn fetch_latest(
 pub async fn poll_fx(st: &AppState) -> anyhow::Result<usize> {
     let mut inserted = 0;
     for c in db::corridors(&st.pool).await? {
-        let (rate, ts, source) = fetch_latest(st, &c.source_currency).await?;
-        if db::insert_mid(&st.pool, &c.pair(), ts, rate, source).await? {
-            inserted += 1;
+        // Lỗi một đồng tiền không chặn các đồng còn lại.
+        match fetch_latest(st, &c.source_currency).await {
+            Ok((rate, ts, source)) => {
+                if db::insert_mid(&st.pool, &c.pair(), ts, rate, source).await? {
+                    inserted += 1;
+                }
+            }
+            Err(e) => tracing::warn!(pair = %c.pair(), error = %e, "fx.poll: bỏ qua cặp tiền"),
         }
     }
     db::refresh_daily(&st.pool).await?;
@@ -169,9 +183,36 @@ pub async fn poll_fx(st: &AppState) -> anyhow::Result<usize> {
 
 /// FR-RATE-001b: nạp ngược lịch sử `days` ngày từ fawazahmed0/currency-api (có bản theo ngày).
 pub async fn backfill(st: &AppState, days: i64) -> anyhow::Result<usize> {
+    let all = db::corridors(&st.pool).await?;
+    backfill_corridors(st, &all, days).await
+}
+
+/// Nạp lịch sử cho các hành lang còn ít hơn 20 điểm (ví dụ hành lang mới thêm). Trả số điểm thêm.
+pub async fn backfill_missing(st: &AppState) -> anyhow::Result<usize> {
+    let mut missing = Vec::new();
+    for c in db::corridors(&st.pool).await? {
+        let (n,): (i64,) = sqlx::query_as("select count(*) from mid_rates where pair = $1")
+            .bind(c.pair())
+            .fetch_one(&st.pool)
+            .await?;
+        if n < 20 {
+            missing.push(c);
+        }
+    }
+    if missing.is_empty() {
+        return Ok(0);
+    }
+    backfill_corridors(st, &missing, 90).await
+}
+
+async fn backfill_corridors(
+    st: &AppState,
+    corridors: &[db::CorridorRow],
+    days: i64,
+) -> anyhow::Result<usize> {
     let mut inserted = 0;
     let today = Utc::now().date_naive();
-    for c in db::corridors(&st.pool).await? {
+    for c in corridors {
         let lc = c.source_currency.to_lowercase();
         for back in (1..=days).rev() {
             let d: NaiveDate = today - Duration::days(back);

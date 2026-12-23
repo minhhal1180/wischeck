@@ -25,6 +25,10 @@ pub fn router() -> Router<AppState> {
         .route("/", get(index))
         .route("/so-sanh", get(index))
         .route("/nha-cung-cap/{slug}", get(provider_page))
+        .route(
+            "/bieu-do",
+            get(|| async { axum::response::Redirect::to("/bieu-do/JPY-VND") }),
+        )
         .route("/bieu-do/{pair}", get(chart_page))
         .route("/out/{product_id}", get(crate::api::click_out))
         .route("/healthz", get(|| async { "ok" }))
@@ -51,6 +55,7 @@ pub struct CardView {
     pub provider_slug: String,
     pub initial: String,
     pub logo: Option<String>,
+    pub notice: Option<String>,
     pub method_line: String,
     pub receive: String,
     pub delta: Option<String>,
@@ -89,6 +94,8 @@ pub struct ResultsView {
 struct IndexPage {
     nav: Nav,
     trend: Option<String>,
+    /// Cặp tiền của hành lang đang chọn (link biểu đồ).
+    pair: String,
     corridors: Vec<(String, String, bool)>,
     amount: String,
     currency_code: String,
@@ -126,6 +133,17 @@ pub fn payout_label(m: PayoutMethod) -> &'static str {
         PayoutMethod::OtherEwallet => "Ví khác",
         PayoutMethod::CashPickup => "Tiền mặt tại quầy",
         PayoutMethod::HomeDelivery => "Giao tận nhà",
+    }
+}
+
+/// Tên nước gửi bằng tiếng Việt.
+pub fn country_vi(code: &str) -> &str {
+    match code {
+        "JP" => "Nhật Bản",
+        "KR" => "Hàn Quốc",
+        "CN" => "Trung Quốc",
+        "TW" => "Đài Loan",
+        other => other,
     }
 }
 
@@ -211,6 +229,7 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                 provider_name: r.provider.name.clone(),
                 provider_slug: r.provider.slug.clone(),
                 logo: r.provider.logo_url.clone(),
+                notice: (!r.notice.is_empty()).then(|| r.notice.clone()),
                 // Chữ cái đầu của từ cuối: "Wise" → "W", "Demo D" → "D".
                 initial: r
                     .provider
@@ -465,12 +484,17 @@ async fn index(
     let page = IndexPage {
         nav: v.nav(&st, "compare"),
         trend,
+        pair: corridor.pair(),
         corridors: corridors
             .iter()
             .map(|c| {
                 (
                     c.code.clone(),
-                    format!("{} → VND", c.source_currency),
+                    format!(
+                        "{} ({} → VND)",
+                        country_vi(&c.source_country),
+                        c.source_currency
+                    ),
                     c.code == code,
                 )
             })
@@ -637,6 +661,8 @@ struct ChartPage {
     nav: Nav,
     pair: String,
     base: String,
+    /// Các cặp có hành lang: (cặp, nhãn, đang chọn).
+    pairs: Vec<(String, String, bool)>,
     trend_headline: Option<String>,
     disclaimer: &'static str,
 }
@@ -656,8 +682,21 @@ async fn chart_page(State(st): State<AppState>, v: Viewer, Path(pair): Path<Stri
         .await
         .ok()
         .flatten();
+    let pairs = db::corridors(&st.pool)
+        .await
+        .unwrap_or_default()
+        .iter()
+        .map(|c| {
+            (
+                c.pair(),
+                format!("{} · {}", country_vi(&c.source_country), c.source_currency),
+                c.pair() == pair,
+            )
+        })
+        .collect();
     render(&ChartPage {
         nav: v.nav(&st, "chart"),
+        pairs,
         base: pair[..3].to_string(),
         pair,
         trend_headline: trend.map(|t| t.headline_vi),

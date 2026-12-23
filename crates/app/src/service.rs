@@ -281,6 +281,7 @@ async fn compute_compare(
                 promo: q.promo.clone(),
                 under_review: p.under_review,
                 cash_payin_info: p.cash_payin_info.clone(),
+                notice: p.notice.clone(),
                 click_out_url: String::new(), // gán trong `compare`
             })
         })

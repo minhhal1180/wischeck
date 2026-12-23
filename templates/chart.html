@@ -2,6 +2,11 @@
 {% block title %}Tỷ giá {{ pair }} — Wischeck{% endblock %}
 {% block content %}
 <section class="sec"><div class="wrap">
+  {% if pairs.len() > 1 %}
+  <nav class="chips" aria-label="Chọn cặp tiền" style="margin-bottom:16px">
+    {% for (p, label, cur) in pairs %}<a class="wc-btn wc-btn--sm {% if *cur %}wc-btn--primary{% else %}wc-btn--secondary{% endif %}" href="/bieu-do/{{ p }}" {% if *cur %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   <div class="chart" id="chart" data-pair="{{ pair }}">
     <div class="chead">
       <div>

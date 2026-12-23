@@ -54,6 +54,18 @@ fn done(r: AppResult<Response>) -> Response {
     r.unwrap_or_else(IntoResponse::into_response)
 }
 
+/// Hành lang người dùng chọn (mặc định JP→VN).
+async fn corridor_of(st: &AppState, code: &str) -> AppResult<db::CorridorRow> {
+    let code = if code.trim().is_empty() {
+        crate::ingest::CORRIDOR
+    } else {
+        code.trim()
+    };
+    db::corridor(&st.pool, code)
+        .await?
+        .ok_or_else(|| AppError::field("corridor", "ENUM", "Hành lang không hợp lệ."))
+}
+
 fn nav(v: &Viewer, st: &AppState) -> Nav {
     v.nav(st, "account")
 }
@@ -61,6 +73,7 @@ fn nav(v: &Viewer, st: &AppState) -> Nav {
 const TIMEZONES: &[(&str, &str)] = &[
     ("Asia/Tokyo", "Nhật Bản (JST)"),
     ("Asia/Seoul", "Hàn Quốc (KST)"),
+    ("Asia/Shanghai", "Trung Quốc (CST)"),
     ("Asia/Taipei", "Đài Loan (CST)"),
     ("Asia/Ho_Chi_Minh", "Việt Nam (ICT)"),
     ("Europe/Berlin", "Trung Âu (CET)"),
@@ -244,6 +257,7 @@ struct AlertsPage {
     nav: Nav,
     rows: Vec<AlertView>,
     kinds: Vec<Opt>,
+    corridors: Vec<Opt>,
     mid_line: String,
     telegram_connected: bool,
     error: Option<String>,
@@ -254,6 +268,7 @@ struct AlertsPage {
 struct AlertDb {
     id: Uuid,
     kind: String,
+    pair: String,
     threshold: Option<Decimal>,
     send_amount: Option<Decimal>,
     channels: Vec<String>,
@@ -272,7 +287,7 @@ async fn alerts_page(
 ) -> AppResult<Response> {
     let now = Utc::now();
     let rows = sqlx::query_as::<_, AlertDb>(
-        "select id, kind, threshold, send_amount, channels, mode, quiet_start, quiet_end, status, last_triggered_at
+        "select id, kind, pair, threshold, send_amount, channels, mode, quiet_start, quiet_end, status, last_triggered_at
          from alerts where user_id = $1 and status <> 'COMPLETED' or (user_id = $1 and last_triggered_at > now() - interval '30 days')
          order by created_at desc",
     )
@@ -285,10 +300,13 @@ async fn alerts_page(
         .map(|r| AlertView {
             id: r.id,
             title: {
+                let base = r.pair.get(..3).unwrap_or("JPY");
                 let mut s = notify::threshold_text(&r.kind, r.threshold.unwrap_or_default());
                 if let Some(a) = r.send_amount {
-                    s = format!("Gửi {} ¥: {s}", insights::format_int_vi(a));
+                    let cur = domain::Currency::parse(base).unwrap_or(domain::Currency::JPY);
+                    s = format!("Gửi {}: {s}", fmt::foreign(a, cur));
                 }
+                s = format!("{base} → VND · {s}");
                 if r.mode == "ONCE" {
                     s.push_str(" · một lần");
                 }
@@ -318,20 +336,27 @@ async fn alerts_page(
             },
         })
         .collect();
-    let mid_line = db::latest_mid(&st.pool, "JPY-VND")
-        .await?
-        .map(|m| {
-            format!(
-                "Hiện tại 1 JPY = {} đ ({})",
+    let mut parts = Vec::new();
+    for c in db::corridors(&st.pool).await? {
+        if let Some(m) = db::latest_mid(&st.pool, &c.pair()).await? {
+            parts.push(format!(
+                "1 {} = {} đ ({})",
+                c.source_currency,
                 fmt::rate(m.rate),
                 fmt::ago(m.captured_at, now)
-            )
-        })
-        .unwrap_or_default();
+            ));
+        }
+    }
+    let mid_line = if parts.is_empty() {
+        String::new()
+    } else {
+        format!("Hiện tại: {}", parts.join(" · "))
+    };
     Ok(render(&AlertsPage {
         nav: nav(v, st),
         rows,
         kinds: opts(ALERT_KINDS, "MID_RATE_ABOVE"),
+        corridors: crate::admin::corridor_opts(st, crate::ingest::CORRIDOR).await?,
         mid_line,
         telegram_connected: telegram_connected(st, u.id).await?,
         error,
@@ -347,6 +372,8 @@ async fn alerts(State(st): State<AppState>, v: Viewer) -> Response {
 #[derive(Deserialize)]
 struct AlertForm {
     csrf: String,
+    #[serde(default)]
+    corridor: String,
     kind: String,
     #[serde(default)]
     threshold: String,
@@ -379,7 +406,8 @@ async fn create_alert(State(st): State<AppState>, v: Viewer, Form(f): Form<Alert
         if threshold.is_some_and(|t| t <= Decimal::ZERO) {
             return Err(AppError::field("threshold", "MIN", "Ngưỡng phải lớn hơn 0."));
         }
-        let send_amount = if f.kind == "RECEIVE_AMOUNT_ABOVE" { Some(crate::service::parse_amount(&f.send_amount, domain::Currency::JPY)?) } else { None };
+        let corridor = corridor_of(&st, &f.corridor).await?;
+        let send_amount = if f.kind == "RECEIVE_AMOUNT_ABOVE" { Some(crate::service::parse_amount(&f.send_amount, corridor.currency())?) } else { None };
         let mut channels: Vec<String> = f.channels.iter().filter(|c| *c == "TELEGRAM" || *c == "EMAIL").cloned().collect();
         channels.dedup();
         if channels.is_empty() {
@@ -388,7 +416,7 @@ async fn create_alert(State(st): State<AppState>, v: Viewer, Form(f): Form<Alert
         let (qs, qe) = if f.quiet.is_some() { (NaiveTime::from_hms_opt(23, 0, 0), NaiveTime::from_hms_opt(7, 0, 0)) } else { (None, None) };
         sqlx::query(
             "insert into alerts (user_id, kind, pair, corridor_code, threshold, send_amount, channels, mode, quiet_start, quiet_end)
-             values ($1, $2, 'JPY-VND', 'JP-VN-JPY-VND', $3, $4, $5, $6, $7, $8)",
+             values ($1, $2, $9, $10, $3, $4, $5, $6, $7, $8)",
         )
         .bind(u.id)
         .bind(&f.kind)
@@ -398,6 +426,8 @@ async fn create_alert(State(st): State<AppState>, v: Viewer, Form(f): Form<Alert
         .bind(if f.once.is_some() { "ONCE" } else { "RECURRING" })
         .bind(qs)
         .bind(qe)
+        .bind(corridor.pair())
+        .bind(&corridor.code)
         .execute(&st.pool)
         .await?;
         Ok::<_, AppError>(Redirect::to("/tai-khoan/canh-bao").into_response())
@@ -457,6 +487,7 @@ struct ReminderView {
 struct RemindersPage {
     nav: Nav,
     rows: Vec<ReminderView>,
+    corridors: Vec<Opt>,
     telegram_connected: bool,
     error: Option<String>,
 }
@@ -471,6 +502,7 @@ struct ReminderDb {
     channels: Vec<String>,
     last_completed_period: Option<String>,
     status: String,
+    source_currency: String,
 }
 
 fn current_period(u: &User) -> String {
@@ -486,7 +518,8 @@ async fn reminders_page(
 ) -> AppResult<Response> {
     let period = current_period(u);
     let rows = sqlx::query_as::<_, ReminderDb>(
-        "select id, payday, amount, window_days, send_hour_local, channels, last_completed_period, status from reminders where user_id = $1 order by created_at",
+        "select r.id, r.payday, r.amount, r.window_days, r.send_hour_local, r.channels, r.last_completed_period, r.status, c.source_currency
+         from reminders r join corridors c on c.code = r.corridor_code where r.user_id = $1 order by r.created_at",
     )
     .bind(u.id)
     .fetch_all(&st.pool)
@@ -494,7 +527,11 @@ async fn reminders_page(
     .into_iter()
     .map(|r| ReminderView {
         id: r.id,
-        title: format!("Gửi {} ¥ sau ngày lương {}", insights::format_int_vi(r.amount), r.payday),
+        title: format!(
+            "Gửi {} sau ngày lương {}",
+            fmt::foreign(r.amount, domain::Currency::parse(&r.source_currency).unwrap_or(domain::Currency::JPY)),
+            r.payday
+        ),
         window: format!("Nhắc lúc {}:00 trong {} ngày sau ngày lương (ngày lương rơi vào cuối tuần/ngày lễ thì lùi về ngày làm việc trước đó)", r.send_hour_local, r.window_days + 1),
         channels: r.channels.iter().map(|c| if c == "TELEGRAM" { "Telegram" } else { "Email" }).collect::<Vec<_>>().join(", "),
         active: r.status == "ACTIVE",
@@ -504,6 +541,7 @@ async fn reminders_page(
     Ok(render(&RemindersPage {
         nav: nav(v, st),
         rows,
+        corridors: crate::admin::corridor_opts(st, crate::ingest::CORRIDOR).await?,
         telegram_connected: telegram_connected(st, u.id).await?,
         error,
     }))
@@ -517,6 +555,8 @@ async fn reminders(State(st): State<AppState>, v: Viewer) -> Response {
 #[derive(Deserialize)]
 struct ReminderForm {
     csrf: String,
+    #[serde(default)]
+    corridor: String,
     payday: i32,
     amount: String,
     window_days: i32,
@@ -536,18 +576,20 @@ async fn create_reminder(
         if !(1..=31).contains(&f.payday) || !(0..=7).contains(&f.window_days) || !(0..=23).contains(&f.send_hour) {
             return Err(AppError::field("payday", "RANGE", "Ngày lương 1–31, cửa sổ 0–7 ngày, giờ 0–23."));
         }
-        let amount = crate::service::parse_amount(&f.amount, domain::Currency::JPY)?;
+        let corridor = corridor_of(&st, &f.corridor).await?;
+        let amount = crate::service::parse_amount(&f.amount, corridor.currency())?;
         let channels: Vec<String> = f.channels.iter().filter(|c| *c == "TELEGRAM" || *c == "EMAIL").cloned().collect();
         if channels.is_empty() {
             return Err(AppError::field("channels", "REQUIRED", "Chọn ít nhất một kênh nhận nhắc."));
         }
-        sqlx::query("insert into reminders (user_id, corridor_code, payday, amount, window_days, send_hour_local, channels) values ($1, 'JP-VN-JPY-VND', $2, $3, $4, $5, $6)")
+        sqlx::query("insert into reminders (user_id, corridor_code, payday, amount, window_days, send_hour_local, channels) values ($1, $7, $2, $3, $4, $5, $6)")
             .bind(u.id)
             .bind(f.payday)
             .bind(amount)
             .bind(f.window_days)
             .bind(f.send_hour)
             .bind(&channels)
+            .bind(&corridor.code)
             .execute(&st.pool)
             .await?;
         Ok::<_, AppError>(Redirect::to("/tai-khoan/nhac-nho").into_response())

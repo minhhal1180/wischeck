@@ -6,7 +6,8 @@
   <h1 style="margin-top:4px">Gộp đơn hay gửi lẻ?</h1>
   <p class="muted" style="margin-top:6px">Mỗi lần gửi thường mất một khoản phí cố định. Gửi thưa hơn thì tổng phí ít hơn.</p>
   <form class="panel form-grid" method="get" action="/cong-cu/gop-don" style="margin-top:16px">
-    <div class="field"><label class="lb" for="total">Tổng số tiền định gửi</label><div class="money"><input id="total" name="total" inputmode="decimal" value="{{ total }}"><span>JPY</span></div></div>
+<div class="field"><label class="lb" for="corridor">Chuyển từ</label><select class="inp" id="corridor" name="corridor" onchange="this.form.querySelectorAll('input[inputmode]').forEach(function(i){if(i.name==='total'||i.name==='amount')i.value=''});this.form.submit()">{% for o in cp.corridors %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="lb" for="total">Tổng số tiền định gửi</label><div class="money"><input id="total" name="total" inputmode="decimal" value="{{ total }}"><span>{{ cp.currency }}</span></div></div>
     <div class="field"><label class="lb" for="months">Trong bao nhiêu tháng</label><input class="inp num" id="months" name="months" inputmode="numeric" value="{{ months }}"></div>
     <div class="span2"><button class="wc-btn wc-btn--primary wc-btn--lg" type="submit">Tính</button></div>
   </form>

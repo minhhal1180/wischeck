@@ -6,7 +6,11 @@
 {% if let Some(b) = view.bank_line %}<p class="cap" style="margin-bottom:12px">{{ b }}</p>{% endif %}
 {% if let Some(n) = view.notice %}<div class="alert a-warn" style="margin-bottom:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ n }}</span></div>{% endif %}
 {% if view.cards.is_empty() %}
+{% if view.hidden_count > 0 %}
 <div class="empty"><p>Không có kênh phù hợp với bộ lọc.</p><p style="margin-top:12px"><a class="wc-btn wc-btn--secondary" href="/">Bỏ bớt bộ lọc</a></p></div>
+{% else %}
+<div class="empty"><p>Chưa có nhà chuyển tiền nào công bố giá công khai mà Wischeck được phép thu thập cho tuyến này.</p><p class="small muted" style="margin-top:8px">Bạn có thể tham khảo tỷ giá thị trường và tỷ giá ngân hàng ở trên. Chỉ dùng kênh có giấy phép.</p></div>
+{% endif %}
 {% else %}
 <div class="results">
 {% for c in view.cards %}
@@ -26,6 +30,7 @@
     {% if let Some(l) = c.logo %}<img class="plogo plogo-img" src="{{ l }}" alt="" width="40" height="40" loading="lazy">{% else %}<span class="plogo" aria-hidden="true">{{ c.initial }}</span>{% endif %}
     <div><h3><a href="/nha-cung-cap/{{ c.provider_slug }}">{{ c.provider_name }}</a></h3><p class="small muted">{{ c.method_line }}</p></div>
   </div>
+  {% if let Some(n) = c.notice %}<div class="alert a-warn" style="margin-bottom:8px"><svg class="icon"><use href="#i-alert"/></svg><span class="small"><b>Điều kiện:</b> {{ n }}</span></div>{% endif %}
   {% if let Some(why) = c.ineligible %}
   <div class="alert a-warn"><svg class="icon"><use href="#i-alert"/></svg><span>{{ why }}</span></div>
   {% else %}

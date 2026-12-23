@@ -45,7 +45,7 @@ impl CorridorRow {
 pub async fn corridors(pool: &PgPool) -> sqlx::Result<Vec<CorridorRow>> {
     sqlx::query_as::<_, CorridorRow>(
         "select code, source_country, source_currency, target_currency, source_tz, default_amount
-         from corridors where status = 'ACTIVE' order by code",
+         from corridors where status = 'ACTIVE' order by sort_order, code",
     )
     .fetch_all(pool)
     .await
@@ -76,6 +76,7 @@ struct ProductRow {
     vnd_rounding: String,
     schedule: Json<eta::ProductSchedule>,
     cash_payin_info: String,
+    notice: String,
     under_review: bool,
     tiers: Option<Json<Vec<FeeTier>>>,
     rates: Option<Json<Vec<RateTier>>>,
@@ -90,6 +91,7 @@ pub struct LoadedProduct {
     pub snapshot: ProductSnapshot,
     pub schedule: eta::ProductSchedule,
     pub cash_payin_info: String,
+    pub notice: String,
     pub under_review: bool,
     pub licensed: bool,
     pub logo_url: Option<String>,
@@ -114,7 +116,7 @@ pub async fn load_products(
     let rows = sqlx::query_as::<_, ProductRow>(
         r#"
         select p.id, pv.slug as provider_slug, pv.name as provider_name, pv.logo_url as provider_logo, p.pay_in, p.payout, p.fee_mode,
-               p.payout_fee_vnd, p.limit_min, p.limit_max, p.vnd_rounding, p.schedule, p.cash_payin_info,
+               p.payout_fee_vnd, p.limit_min, p.limit_max, p.vnd_rounding, p.schedule, p.cash_payin_info, p.notice,
                p.under_review,
                fs.tiers, r.rates, r.captured_at as rate_captured_at, r.source as rate_source,
                exists (select 1 from licenses l
@@ -199,6 +201,7 @@ pub async fn load_products(
             },
             schedule: r.schedule.0,
             cash_payin_info: r.cash_payin_info,
+            notice: r.notice,
             under_review: r.under_review,
             licensed: r.licensed,
             logo_url: (!r.provider_logo.is_empty()).then_some(r.provider_logo),
