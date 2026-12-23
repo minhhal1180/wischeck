@@ -1,7 +1,7 @@
 # Kế hoạch triển khai (deploy) Wischeck
 
 > Bổ sung cho mục 6.3 "Hạ tầng" của [Kế hoạch đồ án](01-ke-hoach-phat-trien.md). Từng bước thao tác: [deploy/README.md](../deploy/README.md).
-> Cập nhật 23/12/2026, theo bản `v0.5.0`. Mục **[CẦN XÁC NHẬN]** là điều kiện của nhà cung cấp, có thể đã đổi.
+> Cập nhật 23/12/2026, theo bản `v0.5.1`. Mục **[CẦN XÁC NHẬN]** là điều kiện của nhà cung cấp, có thể đã đổi.
 
 ## 1. Mục tiêu và ràng buộc
 
@@ -18,7 +18,7 @@
 
 | Thành phần | Đang dùng |
 |---|---|
-| Địa chỉ | **https://wischeck.tech**, chạy `v0.5.0` |
+| Địa chỉ | **https://wischeck.tech**, chạy `v0.5.1` |
 | Máy chủ | Azure for Students: VM `wischeck`, vùng East Asia, Standard_B2ats_v2 (2 vCPU, 1 GiB RAM, 1 GB swap), Ubuntu 24.04 x64 |
 | Mức dùng | RAM khoảng 300/837 MB cho cả máy; đĩa 3,9/29 GB |
 | CSDL | PostgreSQL 16 trên cùng máy, chỉ nhận kết nối cục bộ, xác thực `peer` qua unix socket (không có mật khẩu) |

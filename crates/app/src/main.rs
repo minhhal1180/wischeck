@@ -364,7 +364,7 @@ mod http_tests {
         let (s, part) = get(&app, "/so-sanh?amount=200.000&payout=MOMO", true).await;
         assert_eq!(s, StatusCode::OK);
         assert!(!part.contains("<html"), "htmx chỉ nhận phần kết quả");
-        assert!(part.contains("đã ẩn 3 kênh"));
+        assert!(part.contains("đã ẩn 3 cách gửi"));
         let (s, _) = get(&app, "/bieu-do/JPY-VND", false).await;
         assert_eq!(s, StatusCode::OK);
         let h = body_json(
@@ -933,6 +933,45 @@ mod http_tests {
         let (_, html) = get(&app, "/so-sanh?mode=SEND&amount=100000", true).await;
         assert!(main_amount(&html).ends_with('đ'), "{}", main_amount(&html));
         assert!(html.contains("Nhận nhiều nhất") && !html.contains("Bạn phải trả"));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn one_card_per_provider(pool: PgPool) {
+        let (app, st) = app(pool).await;
+        // Demo B có 2 cách gửi: chỉ một thẻ, cách còn lại nằm trong mục mở rộng của thẻ đó.
+        let (_, html) = get(&app, "/so-sanh?amount=100000", true).await;
+        assert_eq!(html.matches("<article").count(), 4);
+        assert_eq!(html.matches(">Demo B</a></h3>").count(), 1);
+        assert!(html.contains("4 hãng, 5 cách gửi"));
+        assert!(html.contains("1 cách gửi khác của Demo B"));
+        assert!(html.contains("so với cách tốt nhất của hãng"));
+        assert!(html.contains(">#4</span>") && !html.contains(">#5</span>"));
+        // Lọc còn một cách thì cách đó lên thẻ, không còn mục mở rộng.
+        let (_, html) = get(&app, "/so-sanh?amount=100000&payout=CASH_PICKUP", true).await;
+        assert!(!html.contains("cách gửi khác của"));
+
+        // Cùng số tiền thì cách về sớm hơn là cách chính.
+        let req = dto::CompareRequest {
+            corridor: "JP-VN-JPY-VND".into(),
+            mode: dto::ModeDto::Send,
+            amount: "100000".into(),
+            filters: dto::Filters::default(),
+            apply_promos: false,
+        };
+        let now = chrono::Utc::now();
+        let mut results = service::compare(&st, &req, now, false)
+            .await
+            .unwrap()
+            .results;
+        let mut sooner = results[1].clone();
+        sooner.product_id = "ve-som-hon".into();
+        sooner.eta.latest -= chrono::Duration::hours(1);
+        results.insert(2, sooner);
+        let rows = web::by_provider(&results);
+        assert_eq!(rows.len(), 6);
+        assert_eq!(rows[1].0, 2);
+        assert_eq!(rows[1].2.product_id, "ve-som-hon");
+        assert_eq!(rows[2].1.product_id, "ve-som-hon");
     }
 
     #[sqlx::test(migrations = "../../migrations")]

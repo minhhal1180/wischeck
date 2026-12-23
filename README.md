@@ -2,7 +2,7 @@
 
 **Đồ án hết môn:** web app so sánh chi phí chuyển tiền kiều hối cho người lao động Việt Nam ở nước ngoài. Wischeck xếp hạng các kênh chuyển tiền được cấp phép theo **số VND người nhà thực nhận**, và bóc tách **phí ẩn qua tỷ giá** thành con số cụ thể.
 
-**Bản đang chạy:** https://wischeck.tech (phiên bản `v0.5.0`, 23/12/2026)
+**Bản đang chạy:** https://wischeck.tech (phiên bản `v0.5.1`, 23/12/2026)
 
 - **Hình thái:** 1 web app (responsive, mobile-first), không app native, không API công khai cho bên thứ ba.
 - **Stack:** Rust (axum · sqlx · tokio · Askama + htmx) · PostgreSQL · biểu đồ SVG tự viết. Một binary, một CSDL.
@@ -11,7 +11,7 @@
 
 ## Tình trạng
 
-| Nhóm | Trạng thái tại `v0.5.0` |
+| Nhóm | Trạng thái tại `v0.5.1` |
 |---|---|
 | P1: so sánh, bộ lọc, ETA, biểu đồ, giấy phép, quản trị | Đang chạy trên web thật |
 | P2: xu hướng, gộp/lẻ, chia luồng, quy đổi lương, phiếu PNG | Đang chạy trên web thật |

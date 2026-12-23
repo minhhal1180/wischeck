@@ -2,7 +2,7 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1, cập nhật 23/12/2026 theo bản `v0.5.0` |
+| Phiên bản | 1.1, cập nhật 23/12/2026 theo bản `v0.5.1` |
 | Phạm vi | Toàn bộ giao diện web app (trang người dùng, trang người nhận, trang quản trị, ảnh phiếu so sánh) |
 | Phong cách | **Nền trắng · xanh dương kiểu Facebook · công nghệ, vuông vức** |
 | Công nghệ áp dụng | Askama (template) + htmx + CSS viết tay trên design token; biểu đồ SVG tự vẽ. Không dùng framework CSS hay thư viện biểu đồ |
@@ -369,7 +369,9 @@ Cao 24px, padding 8px, chữ 13px/600, **góc vuông**, có icon 14px.
 |---|---|
 | Khung | Nền trắng, viền 1px `--c-border`, **góc vuông**, padding 16/20px |
 | Kết quả #1 | Nền `blue-50`, viền 1px `--c-action` (không dùng thanh màu bên cạnh) |
-| Thứ hạng | Góc phải trên, mono 14px `--c-text-2` ("#1") |
+| Một hãng, một thẻ | Hãng có nhiều cách nộp/nhận vẫn chỉ có một thẻ, hiển thị cách lợi nhất |
+| Cách gửi khác | Khối `<details>` "N cách gửi khác của …" ngay trên hàng nút. Mỗi cách một dòng ngăn bằng kẻ 1px: tên cách và số tiền (15px/600), chênh lệch "so với cách tốt nhất của hãng", phí, ETA, ba link nhỏ. Không dùng nút `primary` ở đây |
+| Thứ hạng | Góc phải trên, mono 14px `--c-text-2` ("#1"), đếm theo hãng |
 | Số lớn nhất | Chế độ "Tôi gửi": số VND người nhà nhận. Chế độ "Nhà tôi nhận": **số ngoại tệ phải trả**, nhãn "Bạn phải trả", dòng phụ "Người nhà nhận …". `display` (#1) hoặc 28px/700 (các hạng khác), `tabular-nums`, màu `--c-text` |
 | Chênh lệch với #1 | Ngay dưới số lớn, 14px `--c-danger`: "−20.126 đ so với #1" hoặc "Trả thêm 624 ₩ so với #1" |
 | Tổng chi phí | Màu `--c-danger`, có icon `i-eyeoff`: "Mất ~… (phí ~… + tỷ giá ~…)". Tỷ giá tốt hơn thị trường thì nói rõ là tốt hơn, không gọi là phí (BR-11) |
@@ -517,7 +519,7 @@ Toàn bộ token nằm trong [design/tokens.css](design/tokens.css). Bản dùng
 
 ## 13. Checklist duyệt giao diện (dùng khi review pull request)
 
-Hai mục cuối (in-app browser và Lighthouse) **chưa được kiểm tra** ở bản `v0.5.0`.
+Hai mục cuối (in-app browser và Lighthouse) **chưa được kiểm tra** ở bản `v0.5.1`.
 
 - [ ] Chỉ dùng token, không có mã màu hex trong template.
 - [ ] Button, ô nhập, chip, badge, bảng, alert, thẻ kết quả **góc vuông**; chỉ modal/bottom sheet/phiếu PNG dùng 4px; chỉ radio/avatar/spinner dùng tròn.

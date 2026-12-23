@@ -19,6 +19,7 @@ use chrono::Utc;
 use domain::{PayInMethod, PayoutMethod, SpeedClass};
 use rust_decimal::Decimal;
 use serde::Deserialize;
+use std::cmp::Reverse;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -82,6 +83,8 @@ pub struct CardView {
     pub out_url: String,
     pub ineligible: Option<String>,
     pub cash_info: Option<String>,
+    /// Các cách nộp/nhận khác của cùng hãng, nằm trong mục mở rộng của thẻ.
+    pub alts: Vec<CardView>,
 }
 
 pub struct ResultsView {
@@ -203,13 +206,36 @@ fn ineligible_label(r: quote_engine::IneligibleReason) -> &'static str {
     }
 }
 
+/// Gom các cách gửi của cùng một hãng để mỗi hãng chỉ có một thẻ. Mỗi dòng là
+/// `(hạng của hãng, cách chính, cách gửi)`; các dòng cùng hãng nằm liền nhau, cách chính đứng đầu.
+/// Cách chính là cách lợi nhất, bằng tiền thì lấy cách về sớm hơn.
+pub(crate) fn by_provider(results: &[QuoteDto]) -> Vec<(usize, &QuoteDto, &QuoteDto)> {
+    let mut groups: Vec<Vec<&QuoteDto>> = Vec::new();
+    for r in results {
+        match groups
+            .iter_mut()
+            .find(|g| g[0].provider.slug == r.provider.slug)
+        {
+            Some(g) => g.push(r),
+            None => groups.push(vec![r]),
+        }
+    }
+    let mut rows = Vec::with_capacity(results.len());
+    for (i, g) in groups.iter_mut().enumerate() {
+        g.sort_by_key(|r| (!r.eligible, Reverse(r.delta_vs_best), r.eta.latest));
+        let main = g[0];
+        rows.extend(g.iter().map(|&r| (i + 1, main, r)));
+    }
+    rows
+}
+
 fn build_view(resp: &CompareResponse) -> ResultsView {
     let cur = resp.source_currency;
     let now = Utc::now();
-    let worst = resp
-        .results
+    let rows = by_provider(&resp.results);
+    let worst = rows
         .iter()
-        .filter_map(|r| r.cost.as_ref().map(|c| c.total_cost_vnd))
+        .filter_map(|(_, main, _)| main.cost.as_ref().map(|c| c.total_cost_vnd))
         .max()
         .unwrap_or(Decimal::ONE)
         .max(Decimal::ONE);
@@ -219,19 +245,24 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
             (x.max(Decimal::ZERO) / worst * Decimal::ONE_HUNDRED).round_dp(1)
         )
     };
-    let cards = resp
-        .results
+    let views = rows
         .iter()
-        .map(|r| {
+        .map(|&(rank, main, r)| {
             let (bar_fee, bar_hidden) = r
                 .cost
                 .as_ref()
                 .map(|c| (pct_of(c.fee_cost_vnd), pct_of(c.fx_markup_vnd)))
                 .unwrap_or(("0".into(), "0".into()));
+            // Cách chính so với hãng đứng đầu; cách khác so với cách chính của cùng hãng.
+            let (diff, base) = if std::ptr::eq(r, main) {
+                (r.delta_vs_best, "#1")
+            } else {
+                (r.delta_vs_best - main.delta_vs_best, "cách tốt nhất của hãng")
+            };
             CardView {
                 product_id: r.product_id.clone(),
-                rank: r.rank,
-                best: r.rank == 1 && r.eligible,
+                rank,
+                best: rank == 1 && r.eligible,
                 eligible: r.eligible,
                 provider_name: r.provider.name.clone(),
                 provider_slug: r.provider.slug.clone(),
@@ -269,10 +300,10 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                     ModeDto::Send => "Nhận nhiều nhất",
                     ModeDto::Receive => "Trả ít nhất",
                 },
-                delta: (r.eligible && r.delta_vs_best < Decimal::ZERO).then(|| match resp.mode {
-                    ModeDto::Send => format!("−{} so với #1", fmt::vnd(-r.delta_vs_best)),
+                delta: (r.eligible && diff < Decimal::ZERO).then(|| match resp.mode {
+                    ModeDto::Send => format!("−{} so với {base}", fmt::vnd(-diff)),
                     ModeDto::Receive => {
-                        format!("Trả thêm {} so với #1", fmt::foreign(-r.delta_vs_best, cur))
+                        format!("Trả thêm {} so với {base}", fmt::foreign(-diff, cur))
                     }
                 }),
                 summary: cost_line(r),
@@ -308,26 +339,36 @@ fn build_view(resp: &CompareResponse) -> ResultsView {
                 out_url: r.click_out_url.clone(),
                 ineligible: r.ineligible_reason.map(|x| ineligible_label(x).to_string()),
                 cash_info: (!r.cash_payin_info.is_empty()).then(|| r.cash_payin_info.clone()),
+                alts: vec![],
             }
         })
         .collect::<Vec<_>>();
-    let meta = match (resp.mode, resp.benchmark_receive) {
-        (ModeDto::Send, Some(b)) => format!(
-            "{} kênh · theo giá thị trường nhận {}",
-            cards.len(),
-            fmt::vnd(b)
-        ),
-        (ModeDto::Send, None) => format!(
-            "{} kênh · gửi {}",
-            cards.len(),
-            fmt::foreign(resp.amount, cur)
-        ),
-        (ModeDto::Receive, _) => format!(
-            "{} kênh · người nhà nhận {}",
-            cards.len(),
-            fmt::vnd(resp.amount)
-        ),
+    let mut cards: Vec<CardView> = Vec::new();
+    for mut v in views {
+        match cards.last_mut() {
+            Some(c) if c.rank == v.rank => {
+                // Hướng dẫn nộp tiền mặt giống nhau thì chỉ hiện một lần trên thẻ.
+                let repeated = c.cash_info == v.cash_info
+                    || c.alts.iter().any(|a| a.cash_info == v.cash_info);
+                if repeated {
+                    v.cash_info = None;
+                }
+                c.alts.push(v);
+            }
+            _ => cards.push(v),
+        }
+    }
+    let count = if rows.len() == cards.len() {
+        format!("{} hãng", cards.len())
+    } else {
+        format!("{} hãng, {} cách gửi", cards.len(), rows.len())
     };
+    let basis = match (resp.mode, resp.benchmark_receive) {
+        (ModeDto::Send, Some(b)) => format!("theo giá thị trường nhận {}", fmt::vnd(b)),
+        (ModeDto::Send, None) => format!("gửi {}", fmt::foreign(resp.amount, cur)),
+        (ModeDto::Receive, _) => format!("người nhà nhận {}", fmt::vnd(resp.amount)),
+    };
+    let meta = format!("{count} · {basis}");
     ResultsView {
         comparison_id: resp.comparison_id.clone(),
         meta,

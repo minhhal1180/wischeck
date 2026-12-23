@@ -8,7 +8,7 @@
 | Thời gian | 16 tuần (1 học kỳ) |
 | Ngân sách | **≈ 0 đồng** (công cụ miễn phí, credit sinh viên) |
 | Công nghệ | Rust (axum, sqlx, tokio, Askama + htmx), PostgreSQL |
-| Bản đang chạy | https://wischeck.tech, phiên bản `v0.5.0` (23/12/2026). Tình trạng từng hạng mục: [§8.1](#81-tình-trạng-thực-hiện-23122026) |
+| Bản đang chạy | https://wischeck.tech, phiên bản `v0.5.1` (23/12/2026). Tình trạng từng hạng mục: [§8.1](#81-tình-trạng-thực-hiện-23122026) |
 | Tài liệu liên quan | [02-URD.md](02-URD.md) · [03-SRS.md](03-SRS.md) · [04-API.md](04-API.md) · [openapi.yaml](openapi.yaml) · [06-ke-hoach-trien-khai.md](06-ke-hoach-trien-khai.md) |
 | Quy ước | **[CẦN XÁC NHẬN]**: giả định cần kiểm chứng hoặc cần giảng viên hướng dẫn (GVHD) đồng ý |
 
@@ -276,7 +276,7 @@ Báo cáo được viết song song từ tuần 1; mỗi 2 tuần gửi GVHD m�
 
 ## 11. Phương pháp đánh giá (dùng cho chương "Thử nghiệm & đánh giá")
 
-Cột "Tình trạng" ghi tại `v0.5.0`.
+Cột "Tình trạng" ghi tại `v0.5.1`.
 
 | Khía cạnh | Phương pháp | Công cụ | Tình trạng |
 |---|---|---|---|

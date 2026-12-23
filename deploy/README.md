@@ -129,7 +129,7 @@ Migration CSDL chỉ được *thêm* (bảng, cột có giá trị mặc địn
 
 File `/etc/cron.d/wischeck` chạy `wischeck-backup` lúc 02:00 hằng ngày (giờ máy chủ, UTC), giữ 7 bản trong `/var/backups/wischeck`.
 
-> **Lỗi đã biết (đến `v0.5.0`):** `install.sh` ghi dòng `RCLONE_REMOTE=` để trống. Cron trên Ubuntu coi đó là sai cú pháp và **bỏ qua cả file**, nên không có bản sao lưu nào được tạo. Sau khi cài, xóa dòng đó (hoặc điền giá trị thật):
+> **Lỗi đã biết (đến `v0.5.1`):** `install.sh` ghi dòng `RCLONE_REMOTE=` để trống. Cron trên Ubuntu coi đó là sai cú pháp và **bỏ qua cả file**, nên không có bản sao lưu nào được tạo. Sau khi cài, xóa dòng đó (hoặc điền giá trị thật):
 >
 > ```bash
 > sudo sed -i '/^RCLONE_REMOTE=$/d' /etc/cron.d/wischeck

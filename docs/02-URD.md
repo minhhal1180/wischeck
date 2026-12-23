@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.2 (đồ án hết môn) |
-| Ngày | 23/12/2026, đối chiếu với bản `v0.5.0` |
+| Ngày | 23/12/2026, đối chiếu với bản `v0.5.1` |
 | Tài liệu liên quan | [01-ke-hoach-phat-trien.md](01-ke-hoach-phat-trien.md) · [03-SRS.md](03-SRS.md) · [04-API.md](04-API.md) |
 | Quy ước | Tiêu chí nghiệm thu viết theo dạng **"Khi … thì …"**. Mã BR-xx tham chiếu [SRS §5](03-SRS.md#5-quy-tắc-nghiệp-vụ-business-rules) |
 
@@ -115,7 +115,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 
 ### 3.1 Tình trạng và tiêu chí chưa đạt
 
-Đối chiếu với bản `v0.5.0` (23/12/2026). Các tiêu chí nghiệm thu ở §4 và §5 giữ nguyên làm mục tiêu; bảng dưới ghi những điểm bản hiện tại **chưa đạt** hoặc làm khác.
+Đối chiếu với bản `v0.5.1` (23/12/2026). Các tiêu chí nghiệm thu ở §4 và §5 giữ nguyên làm mục tiêu; bảng dưới ghi những điểm bản hiện tại **chưa đạt** hoặc làm khác.
 
 | Use case | Tình trạng | Chưa đạt hoặc làm khác |
 |---|---|---|
@@ -160,7 +160,7 @@ Yêu cầu chung §6: UX-05 mới hiện giờ Việt Nam; UX-06 và bộ câu h
 3. Hệ thống trả kết quả trong ≤ 1 giây, gồm:
    - Tỷ giá thị trường hiện tại kèm nguồn và giờ cập nhật.
    - Số VND tối đa có thể nhận theo tỷ giá thị trường (mốc chuẩn, chưa có phí) và số VND nếu đổi qua ngân hàng (Vietcombank).
-   - Danh sách kênh **xếp theo thực nhận giảm dần**. Mỗi dòng hiển thị: logo, tên, nhãn giấy phép, **số VND thực nhận**, **tổng chi phí thực (VND)** = phí niêm yết + phí ẩn, tốc độ/ETA, phương thức nộp/nhận, ưu đãi (nếu có) và nút "Gửi với …".
+   - Danh sách hãng **xếp theo thực nhận giảm dần**, mỗi hãng một thẻ. Thẻ lấy cách nộp/nhận lợi nhất của hãng; các cách khác nằm trong mục "N cách gửi khác". Mỗi thẻ hiển thị: logo, tên, nhãn giấy phép, **số VND thực nhận**, **tổng chi phí thực (VND)** = phí niêm yết + phí ẩn, tốc độ/ETA, phương thức nộp/nhận, ưu đãi (nếu có) và nút "Gửi với …".
    - Dòng đầu gắn nhãn "Nhận nhiều nhất". Mỗi dòng sau hiển thị "−X đ so với #1". Ở chế độ "Nhà tôi nhận", số lớn nhất trên thẻ là số ngoại tệ phải trả (đã gồm phí), nhãn dòng đầu là "Trả ít nhất", dòng sau hiển thị "Trả thêm X so với #1".
 4. Người dùng có thể bật/tắt **"Áp dụng ưu đãi người mới"**. Khi bật, hệ thống tính lại theo ưu đãi phù hợp và ghi rõ "Chỉ áp dụng lần đầu".
 
@@ -185,6 +185,7 @@ Yêu cầu chung §6: UX-05 mới hiện giờ Việt Nam; UX-06 và bộ câu h
 - AC-01.5: Khi người dùng bật "Áp dụng ưu đãi người mới" thì chỉ những kênh có ưu đãi còn hạn mới thay đổi kết quả, và có ghi chú điều kiện ưu đãi.
 - AC-01.6: Khi người dùng chia sẻ URL trang kết quả thì người mở link thấy cùng tham số (hành lang, số tiền, bộ lọc), với dữ liệu tại thời điểm mở.
 - AC-01.7: Khi hệ thống chưa thu thập được giá hợp lệ của hãng nào cho một hành lang thì trang nói rõ điều đó và vẫn hiện tỷ giá thị trường, không hiện số liệu mẫu.
+- AC-01.8: Khi một hãng có nhiều cách nộp/nhận thì hãng đó chỉ xuất hiện trên một thẻ; nếu hai cách cho cùng số tiền thì cách về sớm hơn được đưa lên thẻ.
 
 **Ví dụ minh họa** bằng số liệu giả định (tỷ giá thị trường giả định 1 JPY = 172,00 VND, gửi 100.000 JPY, mốc chuẩn 17.200.000đ):
 

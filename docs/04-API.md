@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản API | v1 |
-| Phiên bản tài liệu | 1.2 (đồ án hết môn), theo bản `v0.5.0`, cập nhật 23/12/2026 |
+| Phiên bản tài liệu | 1.2 (đồ án hết môn), theo bản `v0.5.1`, cập nhật 23/12/2026 |
 | Địa chỉ | `https://wischeck.tech/api/v1/…` · cục bộ: `http://localhost:8080/api/v1/…` |
 | Spec máy đọc | [openapi.yaml](openapi.yaml) (OpenAPI 3.1, viết tay) |
 | Triển khai | Binary `wischeck` (Rust, axum): phục vụ cả trang HTML và API trên cùng origin |
@@ -254,7 +254,7 @@ curl -s https://wischeck.tech/api/v1/quotes/compare \
 | `benchmark_receive` | Số VND theo tỷ giá thị trường, chưa trừ phí nào |
 | `bank_reference` | Mốc "nếu đổi qua ngân hàng": `receive_amount` ở chế độ `SEND`, `pay_amount` ở chế độ `RECEIVE`. `null` nếu chưa có tỷ giá ngân hàng trong 72 giờ |
 | `hidden_count` | Số kênh bị bộ lọc ẩn |
-| `results[]` | Xếp theo `receive_amount` giảm dần (`SEND`) hoặc `pay_amount` tăng dần (`RECEIVE`). Kênh `eligible: false` luôn ở cuối, các số tiền bằng 0 |
+| `results[]` | Xếp theo `receive_amount` giảm dần (`SEND`) hoặc `pay_amount` tăng dần (`RECEIVE`). Kênh `eligible: false` luôn ở cuối, các số tiền bằng 0. Mỗi phần tử là một cách nộp/nhận, nên một hãng có thể xuất hiện nhiều lần; trang web gom lại thành một thẻ cho mỗi hãng |
 | `delta_vs_best` | ≤ 0. `SEND`: số VND ít hơn kênh đứng đầu. `RECEIVE`: số ngoại tệ phải trả thêm, ghi dưới dạng số âm |
 | `cost` | Bóc tách chi phí theo [SRS §3.2](03-SRS.md#32-chế-độ-send--người-dùng-nhập-số-tiền-bỏ-ra-a). `fx_markup_vnd` âm nghĩa là tỷ giá tốt hơn thị trường. `null` khi không hợp lệ hoặc tỷ giá mốc đã cũ |
 | `ineligible_reason` | `BELOW_MIN`, `ABOVE_MAX`, `NO_FEE_TIER`, `NO_RATE`, `NOT_FEASIBLE` |

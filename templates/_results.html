@@ -1,7 +1,7 @@
 {% if let Some(err) = view.error %}
 <div class="alert a-err" role="alert"><svg class="icon"><use href="#i-alert"/></svg><span>{{ err }}</span></div>
 {% else %}
-<p class="small muted num" style="margin-bottom:8px">{{ view.meta }}{% if view.hidden_count > 0 %} · đã ẩn {{ view.hidden_count }} kênh không khớp bộ lọc{% endif %}</p>
+<p class="small muted num" style="margin-bottom:8px">{{ view.meta }}{% if view.hidden_count > 0 %} · đã ẩn {{ view.hidden_count }} cách gửi không khớp bộ lọc{% endif %}</p>
 {% if let Some(m) = view.mid_line %}<p class="cap"{% if view.bank_line.is_none() %} style="margin-bottom:12px"{% endif %}>{{ m }}</p>{% endif %}
 {% if let Some(b) = view.bank_line %}<p class="cap" style="margin-bottom:12px">{{ b }}</p>{% endif %}
 {% if let Some(n) = view.notice %}<div class="alert a-warn" style="margin-bottom:12px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ n }}</span></div>{% endif %}
@@ -48,6 +48,25 @@
   <div class="bar" aria-hidden="true"><i class="f" style="width:{{ c.bar_fee }}%"></i><i class="h" style="width:{{ c.bar_hidden }}%"></i></div>
   {% if let Some(ci) = c.cash_info %}
   <details class="more"><summary>Cách nộp tiền mặt</summary><p class="small">{{ ci }}</p></details>
+  {% endif %}
+  {% if !c.alts.is_empty() %}
+  <details class="more"><summary>{{ c.alts.len() }} cách gửi khác của {{ c.provider_name }}</summary>
+  <ul class="alts">
+    {% for a in c.alts %}
+    <li>
+      <div class="alt-h"><span>{{ a.method_line }}</span>{% if a.ineligible.is_none() %}<b class="num">{{ a.amount }}</b>{% endif %}</div>
+      {% if let Some(why) = a.ineligible %}<p class="small muted">{{ why }}</p>{% else %}
+      {% if let Some(d) = a.delta %}<p class="delta num">{{ d }}</p>{% endif %}
+      <p class="small muted" title="{{ a.eta_detail }}"><span class="num">{{ a.fee_line }}</span> · {{ a.eta_line }}{% if let Some(n) = a.eta_note %} · <span style="color:var(--c-warning)">{{ n }}</span>{% endif %}</p>
+      {% if let Some(p) = a.promo %}<p class="small">Ưu đãi: {{ p }}</p>{% endif %}
+      {% if a.under_review %}<p class="small" style="color:var(--c-warning)">Đang kiểm tra lại giá</p>{% endif %}
+      {% if a.notice != c.notice %}{% if let Some(n) = a.notice %}<p class="small"><b>Điều kiện:</b> {{ n }}</p>{% endif %}{% endif %}
+      {% if let Some(ci) = a.cash_info %}<p class="small">{{ ci }}</p>{% endif %}
+      <p class="small"><a href="{{ a.out_url }}" rel="nofollow noopener" target="_blank">Gửi theo cách này</a> · <a href="/c/{{ view.comparison_id }}/phieu?product={{ a.product_id }}">Gửi người nhà</a> · <a href="/bao-sai-gia?product={{ a.product_id }}&amp;cid={{ view.comparison_id }}" rel="nofollow">Báo sai giá</a></p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul></details>
   {% endif %}
   <div class="cact">
     <a class="wc-btn wc-btn--secondary" href="/c/{{ view.comparison_id }}/phieu?product={{ c.product_id }}"><svg class="icon"><use href="#i-share"/></svg>Gửi người nhà</a>

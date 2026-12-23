@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.2 (đồ án hết môn) |
-| Ngày | 23/12/2026, đối chiếu với bản `v0.5.0` |
+| Ngày | 23/12/2026, đối chiếu với bản `v0.5.1` |
 | Chuẩn tham chiếu | Cấu trúc theo ISO/IEC/IEEE 29148 (kế thừa IEEE 830) |
 | Nền tảng | Rust (axum, sqlx, tokio, Askama + htmx), PostgreSQL ≥ 14 — 1 binary, 1 CSDL |
 | Tài liệu liên quan | [01-ke-hoach-phat-trien.md](01-ke-hoach-phat-trien.md) · [02-URD.md](02-URD.md) · [04-API.md](04-API.md) · [openapi.yaml](openapi.yaml) |
@@ -47,7 +47,7 @@ Các thuật ngữ khác xem [URD §1.3](02-URD.md#13-thuật-ngữ).
 - `NFR-<số>`: yêu cầu phi chức năng.
 - `BR-<số>`: quy tắc nghiệp vụ.
 - Mức ưu tiên: **M** = bắt buộc, **S** = nên có, **C** = có thì tốt (theo MoSCoW).
-- Cột **TT** (tình trạng tại `v0.5.0`): **✓** đã làm · **◐** làm một phần, phần thiếu ghi ngay trong dòng · **✗** chưa làm. Các nhóm HPT không có cột này vì nằm ngoài phạm vi đồ án.
+- Cột **TT** (tình trạng tại `v0.5.1`): **✓** đã làm · **◐** làm một phần, phần thiếu ghi ngay trong dòng · **✗** chưa làm. Các nhóm HPT không có cột này vì nằm ngoài phạm vi đồ án.
 
 ---
 
@@ -288,6 +288,7 @@ Hệ số mặc định trên trang web: tăng ca 1,25; làm đêm 1,5; ngày ng
 | FR-CAL-009 | Hệ thống cung cấp click-out `GET /out/{product_id}?cid=` (cũng có tại `/api/v1/out/…`) ghi nhận rồi trả 302 tới website nhà cung cấp (`website_url`) | M | ✓ |
 | FR-CAL-010 | Người dùng báo sai giá (`price_reports`); ≥ 3 báo cáo/1 giờ/sản phẩm thì tự gắn cờ `under_review` (BR-21) | S | ✓ |
 | FR-CAL-011 | Khi người dùng đổi số tiền hoặc bộ lọc, htmx gửi lại yêu cầu (chờ 400 ms sau phím cuối) và chỉ thay phần danh sách kết quả | M | ✓ |
+| FR-CAL-012 | Trang so sánh gom kết quả theo hãng: mỗi hãng một thẻ, hạng tính theo hãng. Cách chính là cách lợi nhất, bằng tiền thì lấy cách có ETA sớm hơn; các cách còn lại nằm trong mục mở rộng, mỗi cách có link gửi, phiếu và báo sai giá riêng. API vẫn trả danh sách phẳng theo từng sản phẩm | M | ✓ |
 
 ### 4.2 FLT — Bộ lọc & ETA (F02) · P1
 
@@ -337,7 +338,7 @@ Hệ số mặc định trên trang web: tăng ca 1,25; làm đêm 1,5; ngày ng
 | FR-ING-007 | **Chế độ mô phỏng**: 4 nhà cung cấp mẫu Demo A–D và nút "Chạy kịch bản demo" đẩy tỷ giá vượt ngưỡng cảnh báo; chỉ bật khi `DEMO_MODE=true`, dữ liệu gắn `source = SIMULATED`. Tắt `DEMO_MODE` thì nhà cung cấp mẫu bị ẩn | M | ✓ |
 | FR-ING-008 | Biểu phí đọc được chỉ tạo phiên bản mới khi khác phiên bản hiện hành; tỷ giá giữ giờ cập nhật gốc của hãng nếu trang có ghi | M | ✓ |
 
-**Nguồn đang dùng tại `v0.5.0`** (đường dẫn cụ thể: [README](../README.md#nguồn-dữ-liệu)):
+**Nguồn đang dùng tại `v0.5.1`** (đường dẫn cụ thể: [README](../README.md#nguồn-dữ-liệu)):
 
 | Hành lang | Hãng | Dạng dữ liệu | Số sản phẩm (cách nộp × cách nhận) |
 |---|---|---|---|
@@ -637,7 +638,7 @@ Xem [04-API.md](04-API.md) và [openapi.yaml](openapi.yaml). Các đường dẫ
 
 ## 8. Yêu cầu phi chức năng
 
-Mục tiêu đặt theo quy mô đồ án (1 máy chủ nhỏ, vài chục người dùng thử nghiệm). Cột "Tình trạng" ghi tại `v0.5.0`; **chưa đo** nghĩa là chưa có số liệu, không phải đã đạt.
+Mục tiêu đặt theo quy mô đồ án (1 máy chủ nhỏ, vài chục người dùng thử nghiệm). Cột "Tình trạng" ghi tại `v0.5.1`; **chưa đo** nghĩa là chưa có số liệu, không phải đã đạt.
 
 | Mã | Nhóm | Yêu cầu | Cách đo | Tình trạng |
 |---|---|---|---|---|
@@ -705,7 +706,7 @@ Cột "Trang web" và "API JSON" ghi những gì **đang chạy**. "—" nghĩa 
 
 | Tính năng | Mức | Use case (URD) | Yêu cầu chức năng (SRS) | BR | Trang web | API JSON (`/api/v1`) |
 |---|---|---|---|---|---|---|
-| F01 | P1 | UC-01, 02, 06, 07 | FR-CAL-001…011 | 01–09, 11, 20, 21 | `/`, `/so-sanh`, `/c/{id}`, `/out/{product_id}`, `/bao-sai-gia` | `GET /corridors`, `POST /quotes/compare`, `GET /out/{product_id}` |
+| F01 | P1 | UC-01, 02, 06, 07 | FR-CAL-001…012 | 01–09, 11, 20, 21 | `/`, `/so-sanh`, `/c/{id}`, `/out/{product_id}`, `/bao-sai-gia` | `GET /corridors`, `POST /quotes/compare`, `GET /out/{product_id}` |
 | F02 | P1 | UC-03 | FR-FLT-001…007 | 10 | Bộ lọc trên `/` | `filters` của `POST /quotes/compare` |
 | F03 | P1 | UC-04 | FR-RATE-001…004, 006, 007 | 05 | `/bieu-do/{pair}` | `GET /rates/mid`, `GET /rates/mid/history` |
 | F04 | P2 | UC-09 | FR-RATE-005 | 13 | `/`, `/bieu-do/{pair}` | `GET /rates/trend` |
@@ -733,7 +734,7 @@ Cột "Trang web" và "API JSON" ghi những gì **đang chạy**. "—" nghĩa 
 
 ## 12. Chiến lược kiểm thử (tóm tắt)
 
-Lượt CI gần nhất (`v0.5.0`): **77 test, tất cả đạt** (48 ở `app`, 15 ở `quote-engine`, 14 ở `domain`, `eta`, `insights`).
+Lượt CI gần nhất (`v0.5.1`): **78 test, tất cả đạt** (49 ở `app`, 15 ở `quote-engine`, 14 ở `domain`, `eta`, `insights`).
 
 | Mức | Công cụ | Phạm vi | Tình trạng |
 |---|---|---|---|

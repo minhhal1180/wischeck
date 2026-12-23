@@ -587,7 +587,9 @@ async fn card_data(st: &AppState, id: Uuid, product: &str, label: &str) -> AppRe
         .iter()
         .find(|r| r.product_id == product)
         .ok_or_else(|| AppError::NotFound("kênh trong lượt so sánh".into()))?;
-    let second = eligible.iter().find(|r| r.product_id != product);
+    // So với hãng khác, không so với cách gửi khác của chính hãng này.
+    let slug = &q.provider.slug;
+    let second = eligible.iter().find(|r| r.provider.slug != *slug);
     let base = st.config.public_base_url.clone().unwrap_or_default();
     Ok(CardData {
         sent: fmt::foreign(q.pay_amount, cur),
@@ -603,7 +605,7 @@ async fn card_data(st: &AppState, id: Uuid, product: &str, label: &str) -> AppRe
             .filter(|s| q.receive_amount > s.receive_amount)
             .map(|s| {
                 format!(
-                    "Nhiều hơn kênh tiếp theo: {}",
+                    "Nhiều hơn hãng tiếp theo: {}",
                     fmt::vnd(q.receive_amount - s.receive_amount)
                 )
             }),
