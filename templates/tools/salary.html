@@ -6,7 +6,8 @@
   <h1 style="margin-top:4px">Quy đổi lương & tăng ca</h1>
   <p class="muted" style="margin-top:6px">Hệ số mặc định theo thông lệ ở Nhật, bạn có thể sửa theo hợp đồng của mình.</p>
   <form class="panel form-grid" method="get" action="/cong-cu/quy-doi-luong" style="margin-top:16px">
-    <div class="field"><label class="lb" for="base">Lương giờ (¥)</label><input class="inp num" id="base" name="base" inputmode="decimal" value="{{ f.base }}"></div>
+<div class="field"><label class="lb" for="corridor">Chuyển từ</label><select class="inp" id="corridor" name="corridor" onchange="this.form.querySelectorAll('input[inputmode]').forEach(function(i){if(i.name==='total'||i.name==='amount')i.value=''});this.form.submit()">{% for o in cp.corridors %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="lb" for="base">Lương giờ ({{ cp.symbol }})</label><input class="inp num" id="base" name="base" inputmode="decimal" value="{{ f.base }}"></div>
     <div class="field"><label class="lb" for="regular">Giờ làm thường trong tháng</label><input class="inp num" id="regular" name="regular" inputmode="decimal" value="{{ f.regular }}"></div>
     <div class="field"><label class="lb" for="ot">Giờ tăng ca thường</label><input class="inp num" id="ot" name="ot" inputmode="decimal" value="{{ f.ot }}"></div>
     <div class="field"><label class="lb" for="ot_mult">Hệ số tăng ca thường</label><input class="inp num" id="ot_mult" name="ot_mult" inputmode="decimal" value="{{ f.ot_mult }}"></div>
@@ -14,7 +15,7 @@
     <div class="field"><label class="lb" for="night_mult">Hệ số làm đêm</label><input class="inp num" id="night_mult" name="night_mult" inputmode="decimal" value="{{ f.night_mult }}"></div>
     <div class="field"><label class="lb" for="holiday">Giờ làm ngày nghỉ</label><input class="inp num" id="holiday" name="holiday" inputmode="decimal" value="{{ f.holiday }}"></div>
     <div class="field"><label class="lb" for="holiday_mult">Hệ số ngày nghỉ</label><input class="inp num" id="holiday_mult" name="holiday_mult" inputmode="decimal" value="{{ f.holiday_mult }}"></div>
-    <div class="field"><label class="lb" for="bonus">Thưởng (¥)</label><input class="inp num" id="bonus" name="bonus" inputmode="decimal" value="{{ f.bonus }}"></div>
+    <div class="field"><label class="lb" for="bonus">Thưởng ({{ cp.symbol }})</label><input class="inp num" id="bonus" name="bonus" inputmode="decimal" value="{{ f.bonus }}"></div>
     <div class="span2"><button class="wc-btn wc-btn--primary wc-btn--lg" type="submit">Tính</button></div>
   </form>
   {% if let Some(e) = error %}<div class="alert a-err" style="margin-top:16px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}

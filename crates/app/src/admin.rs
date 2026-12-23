@@ -711,13 +711,18 @@ fn fmt_dec(d: Decimal) -> String {
     d.normalize().to_string()
 }
 
-async fn corridor_opts(st: &AppState, selected: &str) -> AppResult<Vec<Opt>> {
+/// Ô chọn hành lang: "Nhật Bản (JPY → VND)"…
+pub(crate) async fn corridor_opts(st: &AppState, selected: &str) -> AppResult<Vec<Opt>> {
     Ok(db::corridors(&st.pool)
         .await?
         .into_iter()
         .map(|c| Opt {
             selected: c.code == selected,
-            label: c.code.clone(),
+            label: format!(
+                "{} ({} → VND)",
+                crate::web::country_vi(&c.source_country),
+                c.source_currency
+            ),
             value: c.code,
         })
         .collect())

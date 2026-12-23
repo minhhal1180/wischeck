@@ -6,7 +6,8 @@
   <h1 style="margin-top:4px">Chia luồng khoản tiền lớn</h1>
   <p class="muted" style="margin-top:6px">So sánh gửi 1 lần với chia thành 2–3 giao dịch qua các kênh khác nhau, có tính hạn mức và phí từng kênh.</p>
   <form class="panel inline-form" method="get" action="/cong-cu/chia-luong" style="margin-top:16px">
-    <div class="field" style="min-width:260px"><label class="lb" for="amount">Số tiền cần gửi</label><div class="money"><input id="amount" name="amount" inputmode="decimal" value="{{ amount }}"><span>JPY</span></div></div>
+<div class="field"><label class="lb" for="corridor">Chuyển từ</label><select class="inp" id="corridor" name="corridor" onchange="this.form.querySelectorAll('input[inputmode]').forEach(function(i){if(i.name==='total'||i.name==='amount')i.value=''});this.form.submit()">{% for o in cp.corridors %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+    <div class="field" style="min-width:260px"><label class="lb" for="amount">Số tiền cần gửi</label><div class="money"><input id="amount" name="amount" inputmode="decimal" value="{{ amount }}"><span>{{ cp.currency }}</span></div></div>
     <button class="wc-btn wc-btn--primary wc-btn--lg" type="submit">Tính phương án</button>
   </form>
   {% if let Some(e) = error %}<div class="alert a-err" style="margin-top:16px"><svg class="icon"><use href="#i-alert"/></svg><span>{{ e }}</span></div>{% endif %}

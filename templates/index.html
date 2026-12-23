@@ -63,7 +63,7 @@
 
       <section aria-labelledby="res-h">
         <div class="rhead"><h2 id="res-h">Kết quả</h2></div>
-        {% if let Some(t) = trend %}<p class="trend small"><svg class="icon s"><use href="#i-info"/></svg> {{ t }} <a href="/bieu-do/JPY-VND">Xem biểu đồ</a></p>{% endif %}
+        {% if let Some(t) = trend %}<p class="trend small"><svg class="icon s"><use href="#i-info"/></svg> {{ t }} <a href="/bieu-do/{{ pair }}">Xem biểu đồ</a></p>{% endif %}
         <div id="results" aria-live="polite">{% include "_results.html" %}</div>
       </section>
     </div>
@@ -87,6 +87,14 @@
   document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", () => {
     window.location = "/?" + new URLSearchParams(new FormData(document.getElementById("cmp"))).toString();
   }));
+  // Đổi nước gửi: tải lại trang với số tiền mặc định của hành lang mới (đơn vị tiền khác nhau).
+  const corridorSel = document.getElementById("corridor");
+  if (corridorSel) corridorSel.addEventListener("change", (e) => {
+    e.stopPropagation();
+    const p = new URLSearchParams(new FormData(document.getElementById("cmp")));
+    p.delete("amount");
+    window.location = "/?" + p.toString();
+  });
 }
 </script>
 {% endblock %}

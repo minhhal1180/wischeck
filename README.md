@@ -44,18 +44,28 @@ cargo test --workspace          # test thuần + test tích hợp HTTP (cần DA
 
 Lệnh khác: `wischeck poll-fx` (kéo tỷ giá một lần), `wischeck ingest` (kéo dữ liệu thật một lần), `wischeck backfill 90` (nạp lịch sử).
 
+**Hành lang:** Nhật Bản (JPY → VND), Hàn Quốc (KRW → VND), Trung Quốc (CNY → VND).
+
 **Nguồn dữ liệu (miễn phí, công khai):**
 
 | Dữ liệu | Nguồn | Cập nhật |
 |---|---|---|
-| Tỷ giá thị trường JPY→VND | Wise Comparison API (tỷ giá thị trường thời gian thực, markup 0); open.er-api.com, dự phòng fawazahmed0/currency-api (kèm 90 ngày lịch sử) | Mỗi giờ |
-| Kênh **Wise** (phí, tỷ giá, thời gian) | [Wise Comparison API v4](https://docs.wise.com/api-reference/comparison) — hỏi ở 6 mức số tiền để dựng biểu phí | Mỗi giờ |
-| Mốc "đổi qua ngân hàng" | Bảng tỷ giá XML công khai của Vietcombank (tỷ giá mua chuyển khoản JPY) | Mỗi giờ |
-| Kênh **DCOM** (tỷ giá, bậc phí, hạn mức) | Trang công khai `sendmoney.co.jp/vi/fx-rate`, `/vi/fee-rate` (chữ trong HTML) | Mỗi giờ |
-| Kênh **Brastel Remit** (tỷ giá, bậc phí, hạn mức) | Trang công khai `brastelremit.jp/eng/rates`, `/eng/fees` (chữ trong HTML; bỏ qua giờ bảo trì) | Mỗi giờ |
-| Giấy phép | Trang thông tin của từng hãng: Wise 関東財務局長 第00040号, DCOM 北陸財務局長 第00001号, Brastel 関東財務局長 第00016号 | Kiểm tra thủ công định kỳ |
+| Tỷ giá thị trường JPY/KRW/CNY → VND | Wise Comparison API (JPY, CNY, thời gian thực); open.er-api.com, dự phòng fawazahmed0/currency-api (kèm 90 ngày lịch sử, tự nạp cho hành lang mới) | Mỗi giờ |
+| Mốc "đổi qua ngân hàng" | Bảng tỷ giá XML công khai của Vietcombank (mua chuyển khoản JPY, KRW, CNY) | Mỗi giờ |
+| JP · **Wise** | [Wise Comparison API v4](https://docs.wise.com/api-reference/comparison), 6 mức số tiền để dựng biểu phí | Mỗi giờ |
+| JP · **DCOM** | `sendmoney.co.jp/vi/fx-rate`, `/vi/fee-rate` (chữ trong HTML) | Mỗi giờ |
+| JP · **Brastel Remit** | `brastelremit.jp/eng/rates`, `/eng/fees` (chữ trong HTML; bỏ qua giờ bảo trì) | Mỗi giờ |
+| KR · **E9pay** | JSON `e9pay.co.kr/cmm/calcExchangeRate.do` (GET, chính trang chủ dùng) + phí/hạn mức chữ trong `/service/outbound` | Mỗi giờ |
+| KR · **Cross** | `crossenf.com/ko/remittance/vietnam` (chữ trong HTML) | Mỗi giờ |
+| CN · **Wise** (CNY) | Wise Comparison API v4 — kèm điều kiện: chỉ người không phải công dân Trung Quốc đại lục, có hồ sơ thuế, chuyển vào tài khoản đứng tên mình | Mỗi giờ |
 
-Thu thập HTML theo FR-ING-006: chỉ các hãng đã kiểm tra điều khoản sử dụng và `robots.txt` (22/12/2026), User-Agent `WischeckBot`, kiểm tra `robots.txt` mỗi lượt, cách nhau ≥ 10 giây, tối đa 1 lần/giờ, chỉ lưu con số. Tỷ giá lệch > 5% so với tỷ giá thị trường vào trạng thái chờ duyệt. Đã loại: Seven Bank (điều khoản cấm sử dụng "thông tin" khi chưa xin phép), SBI Remit (trang chủ tạm dừng từ 10/2026), KyoDai/Ria (tỷ giá chỉ hiện qua ứng dụng JavaScript, có chặn bot). `DEMO_MODE=true` thêm 4 nhà cung cấp mẫu Demo A–D để trình diễn khi không có mạng.
+Thu thập HTML/JSON theo FR-ING-006: chỉ các hãng đã kiểm tra điều khoản sử dụng và `robots.txt` (22–23/12/2026), User-Agent `WischeckBot`, kiểm tra `robots.txt` mỗi lượt, cách nhau ≥ 10 giây, tối đa 1 lần/giờ, chỉ lưu con số. Tỷ giá lệch > 5% so với tỷ giá thị trường vào trạng thái chờ duyệt.
+
+Đã kiểm tra nhưng không đưa vào:
+- Cần xin phép (điều khoản cấm sử dụng/sao chép thông tin hoặc cấm robot): Seven Bank, SBI Cosmoney, SkyRemit, Bank of China, Agricultural Bank of China.
+- Không thu thập được hợp lệ (dữ liệu chỉ qua `/api/` bị `robots.txt` cấm, POST, app, JavaScript hoặc chặn bot): SBI Remit, KyoDai/Ria, GME Remit, Hanpass, SentBe, WireBarley, Moin, Finshot, GmoneyTrans, Hana, KakaoBank, KB, Woori (tỷ giá VND chỉ qua POST), Toss (chỉ dành cho công dân Hàn Quốc), Western Union/Alipay/WeChat (không có giá công khai cho tuyến Trung Quốc → Việt Nam).
+
+`DEMO_MODE=true` thêm 4 nhà cung cấp mẫu Demo A–D để trình diễn khi không có mạng.
 
 Lệnh `wischeck make-admin <email> [ADMIN|DATA_OPS]` cấp quyền quản trị (người đó đăng nhập bằng email này).
 Khi chưa cấu hình SMTP, mã OTP đăng nhập được ghi vào log máy chủ.

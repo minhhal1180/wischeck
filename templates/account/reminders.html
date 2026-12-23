@@ -23,7 +23,8 @@
   <form class="panel form-grid" method="post" action="/tai-khoan/nhac-nho" style="margin-top:8px">
     <input type="hidden" name="csrf" value="{{ nav.csrf }}">
     <div class="field"><label class="lb" for="payday">Ngày lĩnh lương hằng tháng</label><input class="inp num" id="payday" name="payday" type="number" min="1" max="31" value="25"></div>
-    <div class="field"><label class="lb" for="amount">Số tiền thường gửi</label><div class="money"><input id="amount" name="amount" inputmode="decimal" value="100.000"><span>JPY</span></div></div>
+    <div class="field"><label class="lb" for="corridor">Tuyến chuyển tiền</label><select class="inp" id="corridor" name="corridor">{% for o in corridors %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="lb" for="amount">Số tiền thường gửi</label><div class="money"><input id="amount" name="amount" inputmode="decimal" value="100.000"><span>tiền gửi</span></div></div>
     <div class="field"><label class="lb" for="window_days">Nhắc thêm trong bao nhiêu ngày sau ngày lương</label><input class="inp num" id="window_days" name="window_days" type="number" min="0" max="7" value="3"></div>
     <div class="field"><label class="lb" for="send_hour">Giờ nhận nhắc (giờ nơi bạn sống)</label><input class="inp num" id="send_hour" name="send_hour" type="number" min="0" max="23" value="19"></div>
     <fieldset class="field span2"><legend class="lb">Gửi qua</legend>

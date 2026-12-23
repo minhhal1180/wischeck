@@ -36,16 +36,53 @@ pub fn router() -> Router<AppState> {
         .route("/phuong-phap", get(method_page))
 }
 
-const CORRIDOR: &str = "JP-VN-JPY-VND";
+/// Hành lang đang chọn trên trang công cụ (ô chọn + đơn vị tiền).
+struct CorridorPick {
+    code: String,
+    corridors: Vec<Opt>,
+    currency: String,
+    symbol: String,
+    default_amount: Decimal,
+}
+
+async fn pick(st: &AppState, code: &Option<String>) -> CorridorPick {
+    let all = db::corridors(&st.pool).await.unwrap_or_default();
+    let chosen = code
+        .as_deref()
+        .and_then(|c| all.iter().find(|x| x.code == c))
+        .or_else(|| all.iter().find(|x| x.code == crate::ingest::CORRIDOR))
+        .or(all.first())
+        .cloned();
+    let code = chosen
+        .as_ref()
+        .map(|c| c.code.clone())
+        .unwrap_or_else(|| crate::ingest::CORRIDOR.into());
+    let cur = chosen
+        .as_ref()
+        .map(|c| c.currency())
+        .unwrap_or(domain::Currency::JPY);
+    CorridorPick {
+        corridors: crate::admin::corridor_opts(st, &code)
+            .await
+            .unwrap_or_default(),
+        currency: cur.code().into(),
+        symbol: cur.symbol().into(),
+        default_amount: chosen
+            .map(|c| c.default_amount)
+            .unwrap_or(Decimal::from(100_000)),
+        code,
+    }
+}
 
 async fn corridor_ctx(
     st: &AppState,
+    code: &str,
 ) -> AppResult<(
     db::CorridorRow,
     Vec<domain::ProductSnapshot>,
     Option<Decimal>,
 )> {
-    let c = db::corridor(&st.pool, CORRIDOR)
+    let c = db::corridor(&st.pool, code)
         .await?
         .ok_or_else(|| AppError::DataUnavailable("Chưa có dữ liệu hành lang.".into()))?;
     let (products, _) = db::load_products(&st.pool, &c, Utc::now()).await?;
@@ -118,6 +155,7 @@ struct BatchRow {
 #[template(path = "tools/batch.html")]
 struct BatchPage {
     nav: Nav,
+    cp: CorridorPick,
     total: String,
     months: String,
     rows: Vec<BatchRow>,
@@ -126,15 +164,20 @@ struct BatchPage {
 
 #[derive(Deserialize)]
 struct BatchQuery {
+    corridor: Option<String>,
     total: Option<String>,
     months: Option<String>,
 }
 
 async fn batch(State(st): State<AppState>, v: Viewer, Query(q): Query<BatchQuery>) -> Response {
-    let total_raw = q.total.unwrap_or_else(|| "1.200.000".into());
+    let cp = pick(&st, &q.corridor).await;
+    let total_raw = q
+        .total
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| insights::format_int_vi(cp.default_amount * Decimal::from(12)));
     let months_raw = q.months.unwrap_or_else(|| "12".into());
     let res = async {
-        let (c, products, mid) = corridor_ctx(&st).await?;
+        let (c, products, mid) = corridor_ctx(&st, &cp.code).await?;
         let total = service::parse_amount(&total_raw, c.currency())?;
         let months: u32 = months_raw
             .trim()
@@ -199,6 +242,7 @@ async fn batch(State(st): State<AppState>, v: Viewer, Query(q): Query<BatchQuery
     };
     render(&BatchPage {
         nav: v.nav(&st, "tools"),
+        cp,
         total: total_raw,
         months: months_raw,
         rows,
@@ -233,6 +277,7 @@ struct PlanView {
 #[template(path = "tools/split.html")]
 struct SplitPage {
     nav: Nav,
+    cp: CorridorPick,
     amount: String,
     plans: Vec<PlanView>,
     single_missing: bool,
@@ -243,13 +288,18 @@ struct SplitPage {
 
 #[derive(Deserialize)]
 struct SplitQuery {
+    corridor: Option<String>,
     amount: Option<String>,
 }
 
 async fn split(State(st): State<AppState>, v: Viewer, Query(q): Query<SplitQuery>) -> Response {
-    let amount_raw = q.amount.unwrap_or_else(|| "2.000.000".into());
+    let cp = pick(&st, &q.corridor).await;
+    let amount_raw = q
+        .amount
+        .filter(|a| !a.trim().is_empty())
+        .unwrap_or_else(|| insights::format_int_vi(cp.default_amount * Decimal::from(20)));
     let res = async {
-        let (c, products, mid) = corridor_ctx(&st).await?;
+        let (c, products, mid) = corridor_ctx(&st, &cp.code).await?;
         let amount = service::parse_amount(&amount_raw, c.currency())?;
         let cur = c.currency();
         let started = std::time::Instant::now();
@@ -283,6 +333,7 @@ async fn split(State(st): State<AppState>, v: Viewer, Query(q): Query<SplitQuery
     match res {
         Ok((plans, single_missing, suggest, computation)) => render(&SplitPage {
             nav: v.nav(&st, "tools"),
+            cp,
             amount: amount_raw,
             plans,
             single_missing,
@@ -292,6 +343,7 @@ async fn split(State(st): State<AppState>, v: Viewer, Query(q): Query<SplitQuery
         }),
         Err(e) => render(&SplitPage {
             nav: v.nav(&st, "tools"),
+            cp,
             amount: amount_raw,
             plans: vec![],
             single_missing: false,
@@ -310,6 +362,7 @@ async fn split(State(st): State<AppState>, v: Viewer, Query(q): Query<SplitQuery
 #[template(path = "tools/salary.html")]
 struct SalaryPage {
     nav: Nav,
+    cp: CorridorPick,
     f: SalaryQuery,
     result: Option<SalaryResult>,
     error: Option<String>,
@@ -325,6 +378,8 @@ struct SalaryResult {
 
 #[derive(Deserialize, Clone)]
 struct SalaryQuery {
+    #[serde(default)]
+    corridor: Option<String>,
     #[serde(default = "d_base")]
     base: String,
     #[serde(default = "d_regular")]
@@ -378,8 +433,9 @@ fn num(name: &str, s: &str) -> AppResult<Decimal> {
 }
 
 async fn salary(State(st): State<AppState>, v: Viewer, Query(f): Query<SalaryQuery>) -> Response {
+    let cp = pick(&st, &f.corridor).await;
     let res = async {
-        let (c, products, mid) = corridor_ctx(&st).await?;
+        let (c, products, mid) = corridor_ctx(&st, &cp.code).await?;
         let cur = c.currency();
         let base = num("Lương giờ", &f.base)?;
         let regular = num("Giờ thường", &f.regular)?;
@@ -457,6 +513,7 @@ async fn salary(State(st): State<AppState>, v: Viewer, Query(f): Query<SalaryQue
     };
     render(&SalaryPage {
         nav: v.nav(&st, "tools"),
+        cp,
         f,
         result,
         error,
