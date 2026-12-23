@@ -1,6 +1,6 @@
 # Wischeck
 
-**Đồ án tốt nghiệp:** web app so sánh chi phí chuyển tiền kiều hối cho người lao động Việt Nam ở nước ngoài. Wischeck xếp hạng các kênh chuyển tiền được cấp phép theo **số VND người nhà thực nhận**, và bóc tách **phí ẩn qua tỷ giá** thành con số cụ thể.
+**Đồ án hết môn:** web app so sánh chi phí chuyển tiền kiều hối cho người lao động Việt Nam ở nước ngoài. Wischeck xếp hạng các kênh chuyển tiền được cấp phép theo **số VND người nhà thực nhận**, và bóc tách **phí ẩn qua tỷ giá** thành con số cụ thể.
 
 - **Hình thái:** 1 web app (responsive, mobile-first), không app native, không API công khai.
 - **Stack:** Rust (axum · sqlx · tokio · Askama + htmx · uPlot) · PostgreSQL. Một binary, một CSDL.
