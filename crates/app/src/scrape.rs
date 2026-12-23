@@ -689,14 +689,17 @@ pub async fn scrape_cross(st: &AppState) -> anyhow::Result<bool> {
     let page = parse_cross(&f.page(base, "/ko/remittance/vietnam", &robots).await?)
         .context("cross: không đọc được tỷ giá/phí Việt Nam")?;
     let rate = page.rate.rate;
-    // Hạn mức công bố theo VND → đổi sang KRW (số tiền gửi gồm cả phí trừ vào).
+    // Hạn mức công bố theo VND → đổi sang KRW (số tiền gửi gồm cả phí trừ vào). Làm tròn (tối thiểu
+    // lên 1.000 ₩, tối đa xuống 10.000 ₩) để biểu phí không đổi phiên bản mỗi khi tỷ giá nhích.
+    let thousand = Decimal::from(1_000);
+    let ten_thousand = Decimal::from(10_000);
     let min = page
         .min_vnd
-        .map(|v| (v / rate).ceil() + page.fee)
+        .map(|v| (v / rate / thousand).ceil() * thousand + page.fee)
         .unwrap_or(page.fee + Decimal::ONE);
     let max = page
         .max_vnd
-        .map(|v| (v / rate).floor() + page.fee)
+        .map(|v| (v / rate / ten_thousand).floor() * ten_thousand + page.fee)
         .unwrap_or(Decimal::from(5_000_000));
     let bands = [FeeBand {
         min,
