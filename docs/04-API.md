@@ -3,36 +3,38 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản API | v1 |
-| Phiên bản tài liệu | 1.1 (đồ án tốt nghiệp) |
-| Spec máy đọc | [openapi.yaml](openapi.yaml) (OpenAPI 3.1). Spec runtime được sinh bởi `utoipa` tại `/api/v1/openapi.json`; UI tại `/api/docs` (Scalar) |
+| Phiên bản tài liệu | 1.2 (đồ án hết môn), theo bản `v0.5.0`, cập nhật 23/12/2026 |
+| Địa chỉ | `https://wischeck.tech/api/v1/…` · cục bộ: `http://localhost:8080/api/v1/…` |
+| Spec máy đọc | [openapi.yaml](openapi.yaml) (OpenAPI 3.1, viết tay) |
 | Triển khai | Binary `wischeck` (Rust, axum): phục vụ cả trang HTML và API trên cùng origin |
-| Base URL | `https://<tên-miền-triển-khai>/api` (subdomain miễn phí của nền tảng hoặc tên miền sinh viên) · cục bộ `http://localhost:8080/api` |
-| Phạm vi | **API nội bộ của web app** trong đồ án tốt nghiệp: dùng cho biểu đồ, kiểm thử tự động và làm hợp đồng giữa các thành viên. Không công bố cho bên thứ ba |
-| Mức ưu tiên | Cột **GĐ**: **P1** lõi · **P2** mở rộng · **P3** tùy chọn · **HPT** hướng phát triển (không triển khai trong đồ án) |
+| Tài liệu liên quan | [02-URD.md](02-URD.md) · [03-SRS.md](03-SRS.md) |
+
+Wischeck có **12 endpoint JSON đang chạy** ([§3](#3-danh-mục-endpoint-json), chi tiết ở [§4](#4-chi-tiết-endpoint)). Các chức năng cần đăng nhập, ưu đãi, hướng dẫn và quản trị hiện chỉ có dạng trang HTML ([§5](#5-trang-html)). API JSON cho những phần đó mới là dự kiến ([§6](#6-phần-dự-kiến-chưa-có)).
 
 ---
 
 ## 1. Quy ước chung
 
-### 1.1 Bề mặt API
-
-| Tiền tố | Người dùng | Xác thực |
-|---|---|---|
-| `/v1/*` (công khai) | Web app (khách) | Không cần (có rate limit theo IP) |
-| `/v1/me/*`, các thao tác ghi của thành viên | Web app (thành viên) | Cookie phiên `wc_session` (HttpOnly) + header `X-CSRF-Token` cho request ghi |
-| `/v1/webhooks/telegram` | Máy chủ Telegram gọi vào | Header `X-Telegram-Bot-Api-Secret-Token` |
-| `/admin/v1/*` | Web app (vai trò `ADMIN`, `DATA_OPS`) | Cookie phiên + kiểm tra vai trò |
-| `/v1/partner-portal/*`, webhook LINE/Zalo/Messenger | — | **HPT** |
+### 1.1 Phạm vi
+- API **nội bộ**: dùng cho biểu đồ trên trang web, kiểm thử tự động và báo cáo đồ án. Không công bố cho bên thứ ba, không cam kết tương thích ngược.
+- Cùng origin với trang web, không bật CORS.
+- Các endpoint JSON đang chạy đều công khai, không cần đăng nhập. Riêng webhook Telegram cần mã bí mật.
 
 ### 1.2 Định dạng dữ liệu
-- JSON UTF-8, tên trường `snake_case`.
-- **Tiền và tỷ giá luôn là chuỗi thập phân**, dấu chấm thập phân, không có dấu phân tách hàng nghìn: `"100000"`, `"171.30"`, `"0.0041"`. Phía server parse bằng `rust_decimal`. Client **không được** chuyển sang kiểu float để tính toán.
-- Mã tiền tệ theo ISO 4217 (`JPY`, `VND`…), mã quốc gia theo ISO 3166-1 alpha-2.
-- Thời gian dạng RFC 3339, UTC (`2027-05-10T03:15:00Z`). Một số trường có thêm bản `*_local` kèm offset để hiển thị.
-- ID dạng ULID (`01J…`, 26 ký tự).
-- Ngôn ngữ của các câu mô tả (`summary_text`, `explanation`) chọn theo header `Accept-Language` (mặc định `vi`).
+| Loại | Quy ước | Ví dụ |
+|---|---|---|
+| Số tiền, tỷ giá | **Chuỗi thập phân**, không dùng số JSON. Có thể có số 0 ở cuối, nên so sánh bằng kiểu thập phân, không so chuỗi | `"100000"`, `"160.984000"` |
+| Số tiền gửi lên | Nhận cả cách viết Việt Nam; > 0 và ≤ 10⁹ | `"100000"` hoặc `"100.000"` |
+| Phần trăm (`*_pct`) | Chuỗi, đơn vị phần trăm | `"0.8701"` = 0,8701% |
+| Thời gian | ISO 8601, UTC | `"2026-12-23T15:57:51.718780Z"` |
+| Ngày (biểu đồ) | `YYYY-MM-DD`, theo giờ Việt Nam | `"2026-12-23"` |
+| Mã định danh | UUID | `"8e263239-c9b1-44a1-ab91-b213c78fc001"` |
+| Mã hành lang | `<nước gửi>-<nước nhận>-<tiền gửi>-<tiền nhận>` | `JP-VN-JPY-VND`, `KR-VN-KRW-VND`, `CN-VN-CNY-VND` |
+| Cặp tiền | `<tiền gửi>-<tiền nhận>` | `JPY-VND` |
 
-### 1.3 Mã lỗi (RFC 9457 `application/problem+json`)
+Request có body phải gửi `Content-Type: application/json`. Thông báo và câu mô tả luôn bằng tiếng Việt.
+
+### 1.3 Lỗi (RFC 9457, `application/problem+json`)
 
 ```json
 {
@@ -40,555 +42,436 @@
   "title": "Dữ liệu không hợp lệ",
   "status": 422,
   "code": "VALIDATION_FAILED",
-  "detail": "amount phải lớn hơn 0",
-  "errors": [{ "field": "amount", "code": "MIN", "message": "Phải lớn hơn 0" }],
-  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+  "detail": "Số tiền không hợp lệ.",
+  "errors": [
+    { "field": "amount", "code": "FORMAT", "message": "Số tiền không hợp lệ." }
+  ]
 }
 ```
 
 | HTTP | `code` | Khi nào |
 |---|---|---|
-| 400 | `BAD_REQUEST` | JSON hỏng, tham số sai kiểu |
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập hoặc phiên hết hạn |
-| 403 | `FORBIDDEN` | Không đủ quyền |
-| 404 | `NOT_FOUND` | Không tìm thấy tài nguyên |
-| 409 | `CONFLICT` | Trùng (ví dụ đánh giá thứ 2 trong 30 ngày), xung đột phiên bản |
-| 410 | `GONE` | Link người nhận đã hết hạn/thu hồi |
-| 422 | `VALIDATION_FAILED` | Vi phạm quy tắc kiểm tra dữ liệu |
-| 422 | `LIMIT_EXCEEDED` | Vượt giới hạn nghiệp vụ (ví dụ > 10 cảnh báo) |
-| 429 | `RATE_LIMITED` | Vượt rate limit; có header `Retry-After` |
-| 503 | `DATA_UNAVAILABLE` | Không có tỷ giá/báo giá khả dụng |
+| 404 | `NOT_FOUND` | Không có hành lang, cặp tiền, sản phẩm; nhà cung cấp chưa có giấy phép được kiểm chứng |
+| 422 | `VALIDATION_FAILED` | Tham số sai; `errors[]` nêu từng trường |
+| 429 | `RATE_LIMITED` | Vượt giới hạn tần suất; kèm header `Retry-After` (giây) |
 | 500 | `INTERNAL` | Lỗi hệ thống |
+| 503 | `DATA_UNAVAILABLE` | Không kênh nào của hành lang tính được với số tiền này (hết dữ liệu, hoặc ngoài hạn mức của mọi kênh) và không có kênh nào bị bộ lọc ẩn |
 
-Trong Rust, mọi handler trả `Result<T, ApiError>`, với `ApiError` implement `IntoResponse` để sinh problem+json.
+Hai trường hợp **không** theo định dạng trên:
+- Body không phải JSON hợp lệ, thiếu trường hoặc sai kiểu: do framework trả, dạng `text/plain`, mã 400, 415 hoặc 422.
+- Đường dẫn không tồn tại: 404 kèm trang HTML.
 
-### 1.4 Phân trang
-Dùng con trỏ (cursor): `?limit=20&cursor=<opaque>`. Phản hồi có dạng:
-```json
-{ "data": [ ... ], "next_cursor": "eyJpZCI6IjAxSi4uLiJ9", "has_more": true }
-```
-
-### 1.5 Idempotency
-Mọi `POST` tạo tài nguyên của thành viên chấp nhận header `Idempotency-Key` (UUID). *(Tùy chọn)* Server lưu kết quả 24 giờ trong bộ nhớ (`moka`); gửi lại cùng key thì nhận lại cùng phản hồi.
-
-### 1.6 Rate limit
-Header trả về: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`.
+### 1.4 Giới hạn tần suất
+Tính theo IP, cửa sổ 1 phút (NFR-13):
 
 | Nhóm | Giới hạn |
 |---|---|
-| `POST /v1/quotes/compare`, `/v1/tools/*` | 60/phút/IP (khách), 120/phút/user |
-| `GET` công khai | 600/phút/IP |
-| `POST /v1/checks/scam` | 30/giờ/IP |
-| `/v1/auth/otp/request` | 5/giờ/email, 20/giờ/IP |
+| `POST /quotes/compare`, `POST /tools/*`, mọi request ghi, trang `/so-sanh`, `/cong-cu/*`, ảnh phiếu | 60 request/phút |
+| Các GET còn lại | 600 request/phút |
+| `/static/*`, `/healthz` | Không giới hạn |
 
-### 1.7 Cache
-- `GET` công khai trả `ETag` và `Cache-Control: public, max-age=30, stale-while-revalidate=60` (riêng tỷ giá dùng `max-age=60`).
-- `POST /v1/quotes/compare` được cache phía server (FR-CAL-007); header `X-Data-Version` cho biết phiên bản dữ liệu.
-
-### 1.8 Phiên bản
-Thay đổi phá vỡ tương thích thì tạo `/v2`. Thêm trường mới không được coi là phá vỡ, nên client phải bỏ qua các trường lạ. Trước khi gỡ một endpoint, server gửi header `Deprecation` và `Sunset`.
+### 1.5 Cache
+- Kết quả so sánh được máy chủ giữ 60 giây và bị xóa ngay khi có tỷ giá, biểu phí hoặc thay đổi mới trong trang quản trị. Mỗi lần gọi vẫn có `comparison_id` riêng.
+- `GET /rates/mid/history` trả `Cache-Control: public, max-age=60`. Các endpoint khác không đặt header cache.
 
 ---
 
 ## 2. Xác thực
 
-### 2.1 OTP email
-```
-POST /v1/auth/otp/request   { "email": "user@example.com" }        → 202
-POST /v1/auth/otp/verify    { "email": "...", "code": "123456" }  → 204 + Set-Cookie: wc_session=…
-```
+Không có endpoint JSON cho đăng nhập. Người dùng đăng nhập trên trang HTML:
 
-### 2.2 Google OAuth
-```
-GET  /v1/auth/oauth/google/start?redirect=/tai-khoan    → 302 tới Google (PKCE)
-GET  /v1/auth/oauth/google/callback?code=&state=        → 302 về web + Set-Cookie: wc_session=…
-```
-Facebook, Zalo, LINE, Apple: **HPT**.
+| Bước | Chi tiết |
+|---|---|
+| OTP email | `/dang-nhap` → nhập email → nhập mã 6 số. Mã sống 10 phút, sai tối đa 5 lần, tối đa 5 mã/giờ/email |
+| Google | `/dang-nhap/google`, OAuth 2.0 + PKCE. Cùng email với OTP thì chung tài khoản |
+| Phiên | Cookie `wc_session` (`HttpOnly; Secure; SameSite=Lax`), hết hạn sau 30 ngày kể từ lúc đăng nhập. CSDL chỉ lưu mã băm của token |
+| CSRF | Mọi form gửi trường ẩn `csrf` khớp với cookie `wc_csrf` |
+| Vai trò | `MEMBER`, `DATA_OPS`, `ADMIN`. Trang `/admin` chỉ mở cho hai vai trò sau |
 
-### 2.3 Phiên đăng nhập
-```
-GET  /v1/auth/csrf      → 200 { "csrf_token": "…" }   (cũng được nhúng sẵn trong thẻ <meta> của trang HTML)
-POST /v1/auth/logout    → 204 (xóa phiên)
-```
-Cookie: `wc_session; HttpOnly; Secure; SameSite=Lax; Path=/`; hết hạn sau 30 ngày không hoạt động. Không dùng JWT/refresh token: web app cùng origin nên phiên phía server đơn giản hơn và dễ thu hồi.
+Trên web thật, SMTP và Google OAuth **chưa được cấu hình** (23/12/2026), nên người dùng thường chưa đăng nhập được.
 
 ---
 
-## 3. Danh mục endpoint
+## 3. Danh mục endpoint JSON
 
-> Cột **GĐ** là mức ưu tiên (P1/P2/P3/HPT). 🔓 công khai · 🔐 cần đăng nhập · 🛡️ admin · 🤝 đối tác.
+Đường dẫn dưới đây nối sau `/api/v1`.
 
-### 3.1 Danh mục & nhà cung cấp
-
-| Method | Path | Mô tả | Quyền | GĐ |
+| Method | Đường dẫn | Mô tả | Mức | Tính năng |
 |---|---|---|---|---|
-| GET | `/v1/corridors` | Danh sách hành lang đang hoạt động | 🔓 | P1 |
-| GET | `/v1/providers` | Danh sách nhà cung cấp (lọc theo `corridor`) | 🔓 | P1 |
-| GET | `/v1/providers/{slug}` | Hồ sơ nhà cung cấp, giấy phép, sản phẩm | 🔓 | P1 |
+| GET | [`/corridors`](#41-get-corridors) | Hành lang đang hoạt động | P1 | F01 |
+| GET | [`/providers?corridor=`](#42-get-providers-và-get-providersslug) | Nhà cung cấp có giấy phép | P1 | F10 |
+| GET | [`/providers/{slug}`](#42-get-providers-và-get-providersslug) | Hồ sơ và giấy phép | P1 | F10 |
+| POST | [`/quotes/compare`](#43-post-quotescompare) | So sánh thực nhận | P1 | F01, F02 |
+| GET | [`/out/{product_id}?cid=`](#44-get-outproduct_id) | Ghi nhận click-out, chuyển hướng 302 | P1 | F01 |
+| GET | [`/rates/mid?pair=`](#45-get-ratesmid) | Tỷ giá thị trường mới nhất | P1 | F03 |
+| GET | [`/rates/mid/history?pair=&range=`](#46-get-ratesmidhistory) | Tỷ giá theo ngày cho biểu đồ | P1 | F03 |
+| GET | [`/rates/trend?pair=&window=`](#47-get-ratestrend) | Nhãn "Gửi ngay hay chờ" | P2 | F04 |
+| POST | [`/tools/batch-vs-single`](#48-post-toolsbatch-vs-single) | Gộp đơn hay gửi lẻ | P2 | F11 |
+| POST | [`/tools/split-transfer`](#49-post-toolssplit-transfer) | Chia luồng khoản lớn | P2 | F12 |
+| POST | [`/tools/salary-convert`](#410-post-toolssalary-convert) | Quy đổi lương và tăng ca | P2 | F20 |
+| POST | [`/webhooks/telegram`](#411-post-webhookstelegram) | Nhận tin từ bot Telegram | P2 | NTF |
 
-### 3.2 So sánh & tỷ giá
-
-| Method | Path | Mô tả | Quyền | GĐ |
-|---|---|---|---|---|
-| POST | `/v1/quotes/compare` | So sánh thực nhận (F01, F02) | 🔓 | P1 |
-| GET | `/v1/comparisons/{id}` | Lấy lại tham số lượt so sánh và tính lại với dữ liệu mới | 🔓 | P1 |
-| GET | `/v1/out/{product_id}?cid=` | Click-out (302) | 🔓 | P1 |
-| POST | `/v1/price-reports` | Báo sai giá | 🔓 | P1 |
-| GET | `/v1/rates/mid?pair=JPY-VND` | Tỷ giá thị trường hiện tại | 🔓 | P1 |
-| GET | `/v1/rates/mid/history?pair=&range=&interval=` | Lịch sử tỷ giá (F03) | 🔓 | P1 |
-| GET | `/v1/rates/best-history?corridor=&range=` | Lịch sử tỷ giá kênh tốt nhất | 🔓 | P1 (S) |
-| GET | `/v1/rates/trend?pair=&window=30d` | Nhãn xu hướng (F04) | 🔓 | P2 |
-
-### 3.3 Công cụ
-
-| Method | Path | Mô tả | Quyền | GĐ |
-|---|---|---|---|---|
-| POST | `/v1/tools/batch-vs-single` | Gộp đơn và gửi lẻ (F11) | 🔓 | P2 |
-| POST | `/v1/tools/salary-convert` | Quy đổi lương & tăng ca (F20) | 🔓 | P2 |
-| POST | `/v1/tools/split-transfer` | Tối ưu chia luồng (F12) | 🔓 | P2 |
-| POST | `/v1/quote-cards` | Tạo phiếu so sánh PNG (F13) | 🔓 | P2 |
-| GET | `/v1/insights/send-day?corridor=&amount=` | So với hôm qua + nhãn xu hướng (F07) | 🔓 | P3 |
-
-### 3.4 Ưu đãi, hướng dẫn, kiểm tra
-
-| Method | Path | Mô tả | Quyền | GĐ |
-|---|---|---|---|---|
-| GET | `/v1/promos?corridor=&provider=&new_customer=` | Danh sách ưu đãi (F06) | 🔓 | P3 |
-| POST | `/v1/promos/{id}/feedback` | Báo mã dùng được/không | 🔓 | P3 |
-| GET | `/v1/guides?provider=&country=` | Danh sách hướng dẫn eKYC (F09) | 🔓 | P3 |
-| GET | `/v1/guides/{slug}` | Chi tiết hướng dẫn | 🔓 | P3 |
-| POST | `/v1/checks/documents` | Máy kiểm tra hồ sơ (F16) | 🔓 | HPT |
-| POST | `/v1/checks/scam` | Kiểm tra lừa đảo/giấy phép (F18) | 🔓 | P3 |
-| POST | `/v1/scam-reports` | Báo cáo kênh đáng ngờ | 🔐 | HPT |
-
-### 3.5 Đánh giá & cộng đồng — HPT
-
-| Method | Path | Mô tả | Quyền | GĐ |
-|---|---|---|---|---|
-| GET | `/v1/providers/{slug}/reviews` | Danh sách đánh giá + chỉ số tổng hợp | 🔓 | HPT |
-| POST | `/v1/providers/{slug}/reviews` | Viết đánh giá | 🔐 | HPT |
-| POST | `/v1/reviews/{id}/proof-upload-url` | Lấy presigned URL để tải bằng chứng | 🔐 | HPT |
-| POST | `/v1/reviews/{id}/proof` | Xác nhận đã tải, kích hoạt OCR | 🔐 | HPT |
-| POST | `/v1/reviews/{id}/vote` | Bình chọn hữu ích | 🔐 | HPT |
-| POST | `/v1/reviews/{id}/report` | Báo cáo vi phạm | 🔐 | HPT |
-| GET | `/v1/community/questions?market=&tag=&q=` | Danh sách câu hỏi | 🔓 | HPT |
-| POST | `/v1/community/questions` | Đặt câu hỏi | 🔐 | HPT |
-| GET | `/v1/community/questions/{id}` | Câu hỏi + câu trả lời | 🔓 | HPT |
-| POST | `/v1/community/questions/{id}/answers` | Trả lời | 🔐 | HPT |
-| POST | `/v1/community/answers/{id}/vote` | Bình chọn | 🔐 | HPT |
-| POST | `/v1/community/questions/{id}/accept/{answer_id}` | Chấp nhận câu trả lời | 🔐 | HPT |
-
-### 3.6 Tài khoản & thông báo
-
-| Method | Path | Mô tả | Quyền | GĐ |
-|---|---|---|---|---|
-| GET / PATCH / DELETE | `/v1/me` | Hồ sơ / cập nhật / xóa tài khoản | 🔐 | P2 |
-| GET | `/v1/me/export` | Xuất dữ liệu cá nhân | 🔐 | P2 |
-| GET | `/v1/me/channels` | Các kênh đã liên kết | 🔐 | P2 |
-| POST | `/v1/me/channels/{kind}/link` | Tạo deeplink liên kết kênh | 🔐 | P2 |
-| DELETE | `/v1/me/channels/{id}` | Hủy liên kết | 🔐 | P2 |
-| POST | `/v1/me/channels/{id}/test` | Gửi tin thử | 🔐 | P2 |
-| GET / POST | `/v1/me/alerts` | Danh sách / tạo cảnh báo (F05) | 🔐 | P2 |
-| PATCH / DELETE | `/v1/me/alerts/{id}` | Sửa (bao gồm tạm dừng) / xóa | 🔐 | P2 |
-| GET | `/v1/me/alerts/{id}/events` | Lịch sử kích hoạt | 🔐 | P2 |
-| GET / POST | `/v1/me/reminders` | Nhắc nhở (F07) | 🔐 | P3 |
-| PATCH / DELETE | `/v1/me/reminders/{id}` | | 🔐 | P3 |
-| POST | `/v1/me/reminders/{id}/complete` | Đánh dấu đã gửi kỳ này | 🔐 | P3 |
-| POST | `/v1/webhooks/telegram` | Webhook Telegram | chữ ký | P2 |
-| POST | `/v1/webhooks/line` | Webhook LINE | chữ ký | HPT |
-| POST | `/v1/webhooks/zalo` | Webhook Zalo OA | chữ ký | HPT |
-| GET / POST | `/v1/webhooks/messenger` | Xác minh + webhook Messenger | chữ ký | HPT |
-
-### 3.7 Người nhận (P3) & nhật ký gửi tiền (HPT)
-
-| Method | Path | Mô tả | Quyền | GĐ |
-|---|---|---|---|---|
-| GET / POST | `/v1/me/recipient-links` | Danh sách / tạo link theo dõi (F14) | 🔐 | P3 |
-| DELETE | `/v1/me/recipient-links/{id}` | Thu hồi | 🔐 | P3 |
-| GET | `/v1/r/{token}` | Dữ liệu cho trang người nhận | 🔓 (token) | P3 |
-| POST | `/v1/r/{token}/received` | Người nhận xác nhận đã nhận | 🔓 (token) | P3 |
-| GET / POST / PATCH / DELETE | `/v1/me/transfers*`, `/v1/me/dependents*` | Nhật ký gửi tiền, người phụ thuộc (F15) | 🔐 | HPT |
-| GET | `/v1/me/tax/summary`, `/v1/me/tax/deadlines`, `/v1/me/transfers/export` | Hồ sơ thuế (F15) | 🔐 | HPT |
-
-### 3.8 Admin (`/admin/v1`) 🛡️ · P1 (trừ các nhóm ghi HPT)
-
-| Nhóm | Endpoint chính | Vai trò |
-|---|---|---|
-| Nhà cung cấp | `GET/POST /providers`, `GET/PATCH /providers/{id}` | DATA_OPS |
-| Giấy phép | `GET/POST /providers/{id}/licenses`, `PATCH /licenses/{id}` | DATA_OPS |
-| Sản phẩm | `GET/POST /products`, `PATCH /products/{id}` | DATA_OPS |
-| Biểu phí | `POST /products/{id}/fee-schedules` (tạo phiên bản), `POST /fee-schedules/{id}/approve` | DATA_OPS (maker), ADMIN (checker) |
-| Tỷ giá thủ công | `POST /products/{id}/rates`, `POST /provider-rates/{id}/approve`, `GET /provider-rates?status=QUARANTINED` | DATA_OPS |
-| Thu thập | `GET /ingest/sources`, `POST /ingest/sources/{id}/run`, `GET /ingest/runs?source=` | DATA_OPS |
-| Ngày lễ | `GET/POST /holidays`, `POST /holidays/import` (CSV) | DATA_OPS |
-| Ưu đãi | `GET/POST /promos`, `PATCH /promos/{id}` | DATA_OPS |
-| Báo sai giá | `GET /price-reports`, `PATCH /price-reports/{id}` | DATA_OPS |
-| Kiểm duyệt (HPT) | `GET /moderation/queue?type=review\|question\|answer\|scam_report`, `POST /moderation/{type}/{id}/decision` | MODERATOR |
-| Nội dung | `GET/POST /guides` (P3), `GET/POST /overtime-rules` (P2); `/doc-rules`, `/tax-rules` (HPT) | ADMIN |
-| Báo cáo | `GET /reports/funnel`, `GET /reports/data-freshness`, `GET /reports/accuracy` | ADMIN |
-| Chế độ demo | `POST /demo/scenarios/{name}/run` (ví dụ `cross-threshold`, `trend-up`) — chỉ khi `DEMO_MODE=true` | ADMIN |
-| Kiểm toán | `GET /audit-logs?entity=&actor=` | ADMIN |
-
-### 3.9 Cổng đối tác trong web app (`/v1/partner-portal`) 🤝 · HPT
-
-| Method | Path | Mô tả |
-|---|---|---|
-| GET | `/v1/partner-portal/products` | Sản phẩm của nhà cung cấp mình |
-| POST | `/v1/partner-portal/fee-proposals` | Đề xuất biểu phí/ưu đãi mới (chờ Data Ops duyệt) |
-| GET | `/v1/partner-portal/stats?from=&to=` | Lượt hiển thị, thứ hạng trung bình, click-out (tổng hợp) |
-| GET | `/v1/partner-portal/reviews?status=unreplied` | Đánh giá về nhà cung cấp mình |
-| POST / PATCH | `/v1/partner-portal/reviews/{id}/reply` | Phản hồi đánh giá (sửa được trong 24 giờ) |
-
-> Dữ liệu tỷ giá/phí từ đối tác: worker của Wischeck **kéo** từ feed do đối tác cung cấp; không có endpoint nhận dữ liệu đẩy vào.
+Ngoài `/api/v1` còn có `GET /healthz`: trả 200 khi máy chủ và CSDL hoạt động, dùng cho script cài đặt và giám sát.
 
 ---
 
-## 4. Chi tiết endpoint chính
+## 4. Chi tiết endpoint
 
-### 4.1 `POST /v1/quotes/compare` — So sánh thực nhận
+Ví dụ phản hồi lấy từ https://wischeck.tech lúc 23:04 ngày 23/12/2026 (giờ Việt Nam). Tỷ giá và phí thay đổi theo giờ, nên gọi lại sẽ ra số khác.
 
-**Request**
+### 4.1 `GET /corridors`
+
 ```json
 {
-  "corridor": "JP-VN-JPY-VND",
-  "mode": "SEND",
-  "amount": "100000",
-  "filters": {
-    "pay_in": ["BANK_TRANSFER", "CONVENIENCE_STORE"],
-    "payout": ["VN_BANK_ACCOUNT", "MOMO"],
-    "speed": []
-  },
-  "apply_promos": false,
-  "at": null
+  "data": [
+    { "code": "JP-VN-JPY-VND", "source_country": "JP", "source_currency": "JPY", "target_currency": "VND", "default_amount": "100000.000000" },
+    { "code": "KR-VN-KRW-VND", "source_country": "KR", "source_currency": "KRW", "target_currency": "VND", "default_amount": "1000000.000000" },
+    { "code": "CN-VN-CNY-VND", "source_country": "CN", "source_currency": "CNY", "target_currency": "VND", "default_amount": "5000.000000" }
+  ]
 }
 ```
 
-| Trường | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|
-| `corridor` | string | ✔ | Mã hành lang |
-| `mode` | `SEND` \| `RECEIVE` | ✔ | `SEND`: `amount` là ngoại tệ người gửi bỏ ra; `RECEIVE`: `amount` là VND muốn nhận |
-| `amount` | decimal string | ✔ | > 0; số chữ số thập phân theo loại tiền |
-| `filters.pay_in[]` | `PayInMethod[]` | | Rỗng = tất cả |
-| `filters.payout[]` | `PayoutMethod[]` | | |
-| `filters.speed[]` | `SpeedClass[]` | | |
-| `apply_promos` | bool | | Mặc định `false` |
-| `at` | RFC 3339 | | Thời điểm giả định để tính ETA (mặc định là hiện tại) |
+### 4.2 `GET /providers` và `GET /providers/{slug}`
 
-**Response 200**
+`GET /providers?corridor=JP-VN-JPY-VND` trả `data[]`, mỗi phần tử gồm `id`, `slug`, `name`, `legal_name`, `website_url`, `vi_support`. Bỏ `corridor` thì trả mọi nhà cung cấp có giấy phép.
+
+`GET /providers/dcom`:
 ```json
 {
-  "comparison_id": "01JZ8Q4V6S3K9W2C0X7HBDN5TE",
+  "id": "2ff1f1e5-2ccd-4675-8164-5c5d487d8e7b",
+  "slug": "dcom",
+  "name": "DCOM",
+  "legal_name": "D. Communications, Inc. (株式会社ディコミュニケーションズ)",
+  "website_url": "https://sendmoney.co.jp/vi",
+  "vi_support": "",
+  "licenses": [
+    {
+      "country": "JP",
+      "regulator": "Hokuriku Local Finance Bureau (北陸財務局)",
+      "license_type": "Funds Transfer Service Provider (資金移動業)",
+      "license_no": "北陸財務局長 第00001号",
+      "status": "VERIFIED",
+      "verified_at": "2026-12-22T14:48:12.078296Z",
+      "source_url": "https://sendmoney.co.jp/jp/about-us"
+    }
+  ],
+  "licensed": true
+}
+```
+Nhà cung cấp chưa có giấy phép `VERIFIED` thì trả 404 (BR-02). Sản phẩm và hạn mức xem ở trang `/nha-cung-cap/{slug}`.
+
+### 4.3 `POST /quotes/compare`
+
+**Request**
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+|---|---|---|---|
+| `corridor` | chuỗi | Có | Mã hành lang |
+| `mode` | `SEND` \| `RECEIVE` | Không (mặc định `SEND`) | `SEND`: `amount` là ngoại tệ bỏ ra. `RECEIVE`: `amount` là số VND muốn người nhà nhận |
+| `amount` | chuỗi | Có | Xem §1.2 |
+| `filters.pay_in[]` | enum | Không | `BANK_TRANSFER`, `DEBIT_CARD`, `CREDIT_CARD`, `CONVENIENCE_STORE`, `ATM_CASH`, `LOCAL_EWALLET` |
+| `filters.payout[]` | enum | Không | `VN_BANK_ACCOUNT`, `MOMO`, `ZALOPAY`, `OTHER_EWALLET`, `CASH_PICKUP`, `HOME_DELIVERY` |
+| `filters.speed[]` | enum | Không | `INSTANT`, `SAME_DAY`, `ONE_TO_THREE_DAYS`, theo ETA lúc gọi |
+| `apply_promos` | boolean | Không (mặc định `false`) | Tính cả ưu đãi đang chạy, mỗi kênh tối đa 1 ưu đãi |
+
+Trong cùng một nhóm lọc là HOẶC, giữa các nhóm là VÀ.
+
+```bash
+curl -s https://wischeck.tech/api/v1/quotes/compare \
+  -H 'Content-Type: application/json' \
+  -d '{"corridor":"JP-VN-JPY-VND","mode":"SEND","amount":"100000"}'
+```
+
+**Phản hồi 200** (rút gọn, chỉ giữ kết quả đứng đầu):
+```json
+{
+  "comparison_id": "bc659e72-5aea-4aa8-b129-77d17f0b4c10",
   "corridor": "JP-VN-JPY-VND",
   "mode": "SEND",
   "amount": "100000",
   "source_currency": "JPY",
   "target_currency": "VND",
   "mid_rate": {
-    "rate": "172.00", "source": "fx_primary",
-    "captured_at": "2027-05-10T03:10:00Z", "stale": false
+    "pair": "JPY-VND", "rate": "160.984000", "source": "wise.com (tỷ giá thị trường)",
+    "captured_at": "2026-12-23T15:57:51.718780Z", "stale": false
   },
-  "benchmark_receive": "17200000",
+  "benchmark_receive": "16098400",
   "bank_reference": {
-    "bank": "Vietcombank", "rate_kind": "BUY_TRANSFER", "rate": "157.03",
-    "captured_at": "2027-05-10T03:00:00Z", "receive_amount": "15703000", "pay_amount": null
+    "bank": "Vietcombank", "rate_kind": "BUY_TRANSFER", "rate": "156.700000",
+    "captured_at": "2026-12-23T15:47:02Z", "receive_amount": "15670000", "pay_amount": null
   },
-  "hidden_count": 2,
-  "data_version": 48211,
+  "hidden_count": 0,
   "results": [
     {
       "rank": 1,
-      "product_id": "01JZ7…B",
-      "provider": { "slug": "app-b", "name": "App B", "logo_url": "/static/logos/app-b.png", "licensed": true },
+      "product_id": "8e263239-c9b1-44a1-ab91-b213c78fc001",
+      "provider": { "slug": "brastel", "name": "Brastel Remit", "licensed": true, "logo_url": "/static/img/providers/brastel.png" },
       "pay_in_method": "BANK_TRANSFER",
       "payout_method": "VN_BANK_ACCOUNT",
       "eligible": true,
       "ineligible_reason": null,
       "pay_amount": "100000",
-      "converted_amount": "99020",
-      "fee": "980",
-      "fee_mode": "DEDUCTED",
+      "converted_amount": "99120",
+      "fee": "880",
+      "fee_mode": "ON_TOP",
       "payout_fee_vnd": "0",
-      "rate": "171.30",
-      "receive_amount": "16962126",
+      "rate": "161.000000",
+      "receive_amount": "15958320",
       "delta_vs_best": "0",
       "cost": {
-        "fee_cost_vnd": "168560",
-        "fx_markup_vnd": "69314",
-        "total_cost_vnd": "237874",
-        "markup_pct": "0.4070",
-        "total_cost_pct": "1.3830"
+        "fee_cost_vnd": "141665.920000",
+        "fx_markup_vnd": "-1585.920000",
+        "total_cost_vnd": "140080.000000",
+        "markup_pct": "-0.0099",
+        "total_cost_pct": "0.8701"
       },
-      "summary_text": "Phí 980¥ (~169.000đ) và tỷ giá thấp hơn thị trường 0,41% (~69.000đ). Tổng bạn mất ~238.000đ.",
+      "summary_text": "Phí 880 ¥ và tỷ giá tốt hơn thị trường 0,01%. Tổng chi phí ~140.080 đ.",
       "eta": {
-        "speed_class": "INSTANT",
-        "earliest": "2027-05-10T03:20:00Z",
-        "latest": "2027-05-10T03:40:00Z",
-        "delayed_by_holiday": false,
-        "explanation_code": "NORMAL"
+        "speed_class": "ONE_TO_THREE_DAYS",
+        "earliest": "2026-12-24T01:00:00Z",
+        "latest": "2026-12-25T01:00:00Z",
+        "delayed_by_holiday": true,
+        "explanation_code": "PAYOUT_NEXT_BUSINESS_DAY",
+        "explanation": "Ngân hàng/đối tác tại Việt Nam nghỉ, tiền thường về vào giờ mở cửa của ngày làm việc kế tiếp."
       },
-      "freshness": { "status": "FRESH", "source": "PARTNER_FEED", "captured_at": "2027-05-10T03:00:00Z" },
+      "freshness": { "status": "FRESH", "source": "SCRAPE", "captured_at": "2026-12-23T15:50:00Z" },
       "promo": null,
       "under_review": false,
-      "click_out_url": "/api/v1/out/01JZ7…B?cid=01JZ8Q4V6S3K9W2C0X7HBDN5TE"
-    },
-    {
-      "rank": 2,
-      "product_id": "01JZ7…A",
-      "provider": { "slug": "app-a", "name": "App A", "logo_url": "…", "licensed": true },
-      "fee": "0",
-      "rate": "169.42",
-      "receive_amount": "16942000",
-      "delta_vs_best": "-20126",
-      "cost": {
-        "fee_cost_vnd": "0", "fx_markup_vnd": "258000", "total_cost_vnd": "258000",
-        "markup_pct": "1.5000", "total_cost_pct": "1.5000"
-      },
-      "summary_text": "Phí 0đ nhưng tỷ giá thấp hơn thị trường 1,5%, thực tế bạn mất ~258.000đ."
+      "cash_payin_info": "",
+      "notice": "",
+      "click_out_url": "/out/8e263239-c9b1-44a1-ab91-b213c78fc001?cid=bc659e72-5aea-4aa8-b129-77d17f0b4c10"
     }
   ],
-  "sponsored": [],
-  "disclaimer": "Số tiền thực nhận là ước tính theo dữ liệu tại thời điểm cập nhật. Vui lòng kiểm tra lại trên ứng dụng trước khi xác nhận."
-}
-```
-> Ví dụ rút gọn: kết quả thứ 2 chỉ liệt kê các trường khác biệt. Phản hồi thực tế luôn đủ trường như kết quả thứ 1.
-
-**Lỗi:** `422 VALIDATION_FAILED` (amount sai), `404 NOT_FOUND` (corridor), `503 DATA_UNAVAILABLE` (không có sản phẩm nào có dữ liệu hợp lệ).
-
-**Sketch handler (axum + utoipa):**
-```rust
-#[utoipa::path(
-    post, path = "/v1/quotes/compare", tag = "quotes",
-    request_body = CompareRequest,
-    responses((status = 200, body = CompareResponse), (status = 422, body = Problem))
-)]
-pub async fn compare(
-    State(app): State<AppState>,
-    session: AnonSession,
-    Json(req): Json<CompareRequest>,
-) -> Result<Json<CompareResponse>, ApiError> {
-    req.validate()?;
-    let corridor = app.catalog.corridor(&req.corridor).await?;
-    let key = CompareCacheKey::new(&req, app.data_version().await?);
-    if let Some(hit) = app.cache.get(&key).await? {
-        return Ok(Json(hit.with_new_id(app.comparisons.record(&req, &session).await?)));
-    }
-    let snapshot = app.catalog.products_snapshot(&corridor, Utc::now()).await?; // BR-02, BR-06
-    let mid = app.rates.mid_for(&corridor).await?;                              // BR-05
-    let quotes = quote_engine::compare(&req.into_input(), &snapshot, mid.as_ref()); // pure
-    let resp = CompareResponse::from_quotes(quotes, &app.eta, req.at)?;
-    app.cache.put(&key, &resp, Duration::from_secs(60)).await?;
-    Ok(Json(resp.with_new_id(app.comparisons.record(&req, &session).await?)))
+  "disclaimer": "…"
 }
 ```
 
-### 4.2 `GET /v1/rates/mid/history`
+**Đọc kết quả**
 
-`GET /v1/rates/mid/history?pair=JPY-VND&range=30d&interval=1d`
+| Trường | Ý nghĩa |
+|---|---|
+| `mid_rate` | Tỷ giá thị trường dùng làm mốc. `stale: true` khi cũ hơn 36 giờ; `null` khi chưa có |
+| `benchmark_receive` | Số VND theo tỷ giá thị trường, chưa trừ phí nào |
+| `bank_reference` | Mốc "nếu đổi qua ngân hàng": `receive_amount` ở chế độ `SEND`, `pay_amount` ở chế độ `RECEIVE`. `null` nếu chưa có tỷ giá ngân hàng trong 72 giờ |
+| `hidden_count` | Số kênh bị bộ lọc ẩn |
+| `results[]` | Xếp theo `receive_amount` giảm dần (`SEND`) hoặc `pay_amount` tăng dần (`RECEIVE`). Kênh `eligible: false` luôn ở cuối, các số tiền bằng 0 |
+| `delta_vs_best` | ≤ 0. `SEND`: số VND ít hơn kênh đứng đầu. `RECEIVE`: số ngoại tệ phải trả thêm, ghi dưới dạng số âm |
+| `cost` | Bóc tách chi phí theo [SRS §3.2](03-SRS.md#32-chế-độ-send--người-dùng-nhập-số-tiền-bỏ-ra-a). `fx_markup_vnd` âm nghĩa là tỷ giá tốt hơn thị trường. `null` khi không hợp lệ hoặc tỷ giá mốc đã cũ |
+| `ineligible_reason` | `BELOW_MIN`, `ABOVE_MAX`, `NO_FEE_TIER`, `NO_RATE`, `NOT_FEASIBLE` |
+| `eta` | `latest` là mốc thận trọng (phân vị 90). `explanation_code`: `NORMAL`, `AFTER_CUTOFF`, `SOURCE_NON_BUSINESS_DAY`, `PAYOUT_NEXT_BUSINESS_DAY` |
+| `freshness` | `STALE` khi giá cũ hơn 6 giờ (thu thập tự động) hoặc 72 giờ (nhập tay). Giá cũ hơn 7 ngày không xuất hiện trong kết quả |
+| `promo` | Ưu đãi đã áp dụng: `promo_id`, `title`, `kind`, `first_transfer_only` |
+| `notice` | Điều kiện của kênh, ví dụ Wise tuyến Trung Quốc; chuỗi rỗng nếu không có |
 
+**Ví dụ chế độ `RECEIVE`:** muốn người nhà nhận 20.000.000đ từ Hàn Quốc, có áp dụng ưu đãi:
+```json
+{ "corridor": "KR-VN-KRW-VND", "mode": "RECEIVE", "amount": "20000000", "apply_promos": true }
+```
+Kết quả: E9pay đứng đầu với `pay_amount` 1.033.736 ₩ (phí 5.000 ₩ trừ vào tiền gửi, tỷ giá 19,441345); Cross thứ hai với 1.034.360 ₩ nhờ ưu đãi `FEE_WAIVER` "Miễn phí lần chuyển đầu tiên".
+
+**Lỗi:** 404 (hành lang), 422 (số tiền, enum), 429, 503.
+
+### 4.4 `GET /out/{product_id}`
+
+Tham số `cid` (không bắt buộc) là `comparison_id`. Ghi một dòng `click_outs` rồi trả **302** tới website của nhà cung cấp; không kèm dữ liệu nào của người dùng (BR-20). Không có sản phẩm thì 404. Giao diện dùng đường dẫn ngắn `/out/{product_id}`.
+
+### 4.5 `GET /rates/mid`
+
+`GET /rates/mid?pair=JPY-VND`
+```json
+{ "pair": "JPY-VND", "rate": "160.984000", "source": "wise.com (tỷ giá thị trường)", "captured_at": "2026-12-23T15:57:51.718780Z", "stale": false }
+```
+Cặp tiền: `JPY-VND`, `KRW-VND`, `CNY-VND`. Cặp khác trả 404.
+
+### 4.6 `GET /rates/mid/history`
+
+`GET /rates/mid/history?pair=JPY-VND&range=7d`. `range`: `7d`, `30d` (mặc định), `90d`.
 ```json
 {
   "pair": "JPY-VND",
-  "range": "30d",
+  "range": "7d",
   "interval": "1d",
-  "stats": { "min": "168.90", "max": "173.40", "avg": "170.62", "current": "172.00", "current_vs_avg_pct": "0.81" },
+  "stats": { "min": "160.984000", "max": "161.745156", "avg": "161.3784", "current": "160.984000", "current_vs_avg_pct": "-0.24" },
   "points": [
-    { "t": "2027-04-10T16:59:59Z", "rate": "169.80" },
-    { "t": "2027-04-11T16:59:59Z", "rate": null },
-    { "t": "2027-04-12T16:59:59Z", "rate": "170.05" }
-  ],
-  "source": "fx_primary"
+    { "t": "2026-12-17", "rate": "161.471239" },
+    { "t": "2026-12-18", "rate": "161.745156" },
+    { "t": "2026-12-23", "rate": "160.984000" }
+  ]
 }
 ```
+(`points` rút gọn.) Mỗi ngày một điểm là giá cuối ngày theo giờ Việt Nam; điểm hôm nay là giá mới nhất. Ngày không có dữ liệu bị bỏ qua. Chưa có dữ liệu thì `stats` là `null`.
 
-### 4.3 `GET /v1/rates/trend`
+### 4.7 `GET /rates/trend`
 
-`GET /v1/rates/trend?pair=JPY-VND&window=30d`
-
+`GET /rates/trend?pair=JPY-VND&window=30d`. `window`: `30d` (mặc định), `90d`.
 ```json
 {
   "pair": "JPY-VND",
   "window": "30d",
-  "label": "VERY_GOOD",
-  "percentile": "0.87",
-  "deviation_pct": "0.81",
-  "headline": "Tỷ giá hôm nay cao hơn 87% số ngày trong 30 ngày qua.",
-  "disclaimer": "Dựa trên dữ liệu quá khứ, không phải dự báo. Tỷ giá có thể tiếp tục biến động.",
-  "computed_at": "2027-05-10T03:10:00Z"
+  "label": "VERY_POOR",
+  "reason": null,
+  "percentile": "0",
+  "deviation_pct": "-0.60",
+  "headline": "Tỷ giá đang thấp trong 29 ngày qua (−0,60% so với trung bình). Nếu chưa gấp, có thể cân nhắc chờ.",
+  "disclaimer": "Dựa trên dữ liệu quá khứ, không phải dự báo. Tỷ giá có thể tiếp tục biến động."
 }
 ```
-Nếu dữ liệu chưa đủ (BR-13) thì trả `label: null` và `reason: "INSUFFICIENT_DATA"`.
+- `percentile`: tỷ lệ số ngày có tỷ giá thấp hơn hôm nay, từ 0 đến 1.
+- `label`: `VERY_GOOD`, `GOOD`, `NEUTRAL`, `POOR`, `VERY_POOR` (SRS §3.8).
+- Có dữ liệu ít hơn 2/3 số ngày của cửa sổ thì `label: null`, `reason: "INSUFFICIENT_DATA"`.
 
-### 4.4 `POST /v1/tools/batch-vs-single`
+### 4.8 `POST /tools/batch-vs-single`
 
 ```json
-// Request
-{ "corridor": "JP-VN-JPY-VND", "total_amount": "1200000", "period_months": 12,
-  "frequencies": [12, 6, 4], "filters": { "payout": ["VN_BANK_ACCOUNT"] } }
-
-// Response
+{ "corridor": "JP-VN-JPY-VND", "total_amount": "1200000", "frequencies": [12, 6, 4] }
+```
+`frequencies` là số lần gửi của từng phương án (1–12 giá trị, mỗi giá trị 1–365; mặc định `[12, 6, 4]`). Phương án đầu tiên là mốc để tính tiết kiệm.
+```json
 {
   "assumption": "Tỷ giá không đổi trong suốt kỳ",
   "options": [
-    { "transfers": 12, "amount_each": "100000", "best_provider": "app-b", "cost_each_vnd": "237874", "total_cost_vnd": "2854488", "saving_vs_baseline_vnd": "0" },
-    { "transfers": 6,  "amount_each": "200000", "best_provider": "app-b", "cost_each_vnd": "307874", "total_cost_vnd": "1847244", "saving_vs_baseline_vnd": "1007244" },
-    { "transfers": 4,  "amount_each": "300000", "best_provider": "…",     "cost_each_vnd": "…",      "total_cost_vnd": "…",       "saving_vs_baseline_vnd": "…" }
+    { "transfers": 12, "amount_each": "100000", "best_product_id": "8e263239-…", "receive_each_vnd": "15958320", "total_receive_vnd": "191499840",
+      "cost_each_vnd": "140080.000000", "total_cost_vnd": "1680960.000000", "saving_vs_baseline_vnd": "0" },
+    { "transfers": 6, "amount_each": "200000", "best_product_id": "8e263239-…", "receive_each_vnd": "32058320", "total_receive_vnd": "192349920",
+      "cost_each_vnd": "138480.000000", "total_cost_vnd": "830880.000000", "saving_vs_baseline_vnd": "850080" },
+    { "transfers": 4, "amount_each": "300000", "best_product_id": "8e263239-…", "receive_each_vnd": "48158320", "total_receive_vnd": "192633280",
+      "cost_each_vnd": "136880.000000", "total_cost_vnd": "547520.000000", "saving_vs_baseline_vnd": "1133440" }
   ],
   "warnings": ["Gửi thưa hơn nghĩa là người nhà nhận tiền thưa hơn và bạn chịu rủi ro tỷ giá trong thời gian giữ tiền."]
 }
 ```
 
-### 4.5 `POST /v1/tools/split-transfer` (P2)
+### 4.9 `POST /tools/split-transfer`
 
 ```json
-// Request
-{ "corridor": "JP-VN-JPY-VND", "amount": "2000000", "max_parts": 3,
-  "filters": { "payout": ["VN_BANK_ACCOUNT"] }, "apply_promos": true }
-
-// Response
+{ "corridor": "JP-VN-JPY-VND", "amount": "2000000", "max_parts": 3 }
+```
+`max_parts` từ 1 đến 3, mặc định 3.
+```json
 {
-  "single_best": { "product_id": "01J…", "provider": "app-x", "receive_amount": "339100000" },
-  "plans": [
-    {
-      "parts": [
-        { "product_id": "01J…", "provider": "app-b", "amount": "1000000", "receive_amount": "171125000" },
-        { "product_id": "01J…", "provider": "app-d", "amount": "1000000", "receive_amount": "170480000" }
-      ],
-      "total_receive": "341605000",
-      "gain_vs_single": "2505000"
-    }
-  ],
-  "suggest_split": true,
-  "warnings": ["Chuẩn bị giấy tờ chứng minh nguồn tiền cho từng giao dịch.", "Không chia nhỏ giao dịch nhằm né quy định báo cáo."],
-  "computation_ms": 18
+  "result": {
+    "single_best": {
+      "parts": [ { "product_id": "0ad5763b-…", "amount": "2000000", "receive": "318889341" } ],
+      "total_receive": "318889341"
+    },
+    "plans": [
+      {
+        "parts": [
+          { "product_id": "5a4ac720-…", "amount": "1000000", "receive": "160718250" },
+          { "product_id": "5a4ac720-…", "amount": "1000000", "receive": "160718250" }
+        ],
+        "total_receive": "321436500"
+      }
+    ],
+    "suggest_split": true,
+    "gain_vs_single": "2547159",
+    "step": "5000"
+  },
+  "computation_ms": 17,
+  "warnings": [
+    "Chuẩn bị giấy tờ chứng minh nguồn tiền cho từng giao dịch.",
+    "Không chia nhỏ giao dịch nhằm né quy định báo cáo."
+  ]
+}
+```
+(`plans` rút gọn: phương án 3 phần cũng được trả về.) `plans` có tối đa một phương án cho mỗi số phần. `single_best` là `null` khi không kênh nào nhận cả khoản trong một lần. `suggest_split` theo BR-17. `step` là bước lưới của thuật toán ([SRS §3.7](03-SRS.md#37-tối-ưu-chia-luồng-f12)).
+
+### 4.10 `POST /tools/salary-convert`
+
+```json
+{ "corridor": "JP-VN-JPY-VND", "base_hourly": "1200", "regular_hours": "160",
+  "overtime": [ { "multiplier": "1.25", "hours": "20" } ], "bonus": "0" }
+```
+`overtime` và `bonus` không bắt buộc. Người gọi tự đưa hệ số.
+```json
+{
+  "gross": "222000.00",
+  "gross_vnd_mid": "35738448",
+  "best_receive_vnd": "35600320",
+  "best_product_id": "8e263239-c9b1-44a1-ab91-b213c78fc001",
+  "note": "Số tiền trước thuế và bảo hiểm, chỉ mang tính tham khảo."
 }
 ```
 
-### 4.6 `POST /v1/tools/salary-convert`
+### 4.11 `POST /webhooks/telegram`
 
-```json
-// Request
-{ "country": "JP", "currency": "JPY", "base_hourly": "1200",
-  "regular_hours": "160",
-  "overtime": [ { "kind": "REGULAR_OT", "hours": "20" }, { "kind": "LATE_NIGHT", "hours": "8" } ],
-  "multipliers_override": null, "bonus": "0", "corridor": "JP-VN-JPY-VND" }
+Telegram gọi endpoint này khi người dùng nhắn bot. Header `X-Telegram-Bot-Api-Secret-Token` phải khớp biến môi trường `TELEGRAM_WEBHOOK_SECRET`; sai hoặc chưa cấu hình thì 401. Xử lý xong luôn trả 200.
 
-// Response
-{ "gross": "234000", "breakdown": [ … ], "gross_vnd_mid": "40248000",
-  "best_receive_vnd": "39710000", "best_provider": "app-b",
-  "note": "Số tiền trước thuế và bảo hiểm, chỉ mang tính tham khảo." }
-```
-
-### 4.7 `POST /v1/quote-cards`
-
-```json
-// Request
-{ "comparison_id": "01JZ8Q4V6S3K9W2C0X7HBDN5TE", "product_id": "01JZ7…B", "recipient_label": "Mẹ" }
-// Response 201
-{ "image_url": "/c/01JZ8Q4V6S3K9W2C0X7HBDN5TE/card.png?product=01JZ7…B", "share_url": "/c/01JZ8Q4V6S3K9W2C0X7HBDN5TE",
-  "width": 1080, "height": 1350, "expires_at": "2027-06-09T03:12:00Z" }
-```
-
-### 4.8 Cảnh báo tỷ giá — `POST /v1/me/alerts` 🔐
-
-```json
-// Request (ngưỡng tỷ giá)
-{ "kind": "MID_RATE_ABOVE", "pair": "JPY-VND", "params": { "threshold": "172.00" },
-  "channel_ids": ["01JZ…TG", "01JZ…LINE"], "mode": "RECURRING",
-  "quiet_hours": { "start": "23:00", "end": "07:00" } }
-
-// Request (ngưỡng thực nhận)
-{ "kind": "RECEIVE_AMOUNT_ABOVE", "pair": "JPY-VND",
-  "params": { "corridor": "JP-VN-JPY-VND", "send_amount": "100000", "min_receive": "17300000",
-              "product_ids": [], "filters": { "payout": ["VN_BANK_ACCOUNT"] } },
-  "channel_ids": ["01JZ…ZALO"], "mode": "ONCE" }
-
-// Response 201
-{ "id": "01JZA…", "kind": "MID_RATE_ABOVE", "status": "ACTIVE", "armed": true,
-  "created_at": "2027-05-12T10:00:00Z", "last_triggered_at": null, "...": "..." }
-```
-Lỗi: `422 LIMIT_EXCEEDED` khi đã có 10 cảnh báo đang hoạt động; `422 VALIDATION_FAILED` khi `channel_ids` có kênh chưa `CONNECTED`.
-
-**Nội dung tin mẫu (Telegram/LINE/Zalo):**
-```
-🔔 Tỷ giá Yên đã đạt ngưỡng của bạn
-1 JPY = 172,05đ (≥ 172,00)
-Gửi 100.000¥ → nhiều nhất 16.967.000đ qua App B
-Xem so sánh: https://<domain>/s?c=JP-VN-JPY-VND&a=100000
-Trả lời TẮT để tạm dừng cảnh báo này.
-```
-
-### 4.9 Liên kết kênh — `POST /v1/me/channels/{kind}/link` 🔐
-
-```json
-// Response 201
-{ "kind": "TELEGRAM", "deeplink": "https://t.me/wischeck_bot?start=lk_8Jf2kQ…",
-  "qr_png_url": "/api/v1/me/channels/qr/lk_8Jf2kQ….png", "expires_at": "2027-05-12T10:15:00Z" }
-```
-Khi webhook nhận `/start lk_8Jf2kQ…` thì kênh chuyển sang `CONNECTED` và bot gửi tin xác nhận. Client có thể poll `GET /v1/me/channels` (hoặc dùng SSE `GET /v1/me/channels/stream`) để cập nhật UI.
-
-### 4.10 `POST /v1/checks/scam` (P3)
-
-```json
-// Request
-{ "query": "Đổi yên giá cao uy tín - Page ABC", "type": "AUTO" }
-
-// Response
-{
-  "detected_type": "ORG_NAME",
-  "verdict": "NOT_FOUND",
-  "matches": [],
-  "community_reports": { "count": 4, "verified": false },
-  "reasons": [
-    "Không tìm thấy trong danh sách tổ chức được cấp phép chuyển tiền tại Nhật Bản.",
-    "Có 4 báo cáo từ người dùng (chưa xác minh)."
-  ],
-  "education": [
-    { "slug": "chuyen-tien-tay-ba-rui-ro", "title": "Vì sao chuyển tiền 'tay ba' có thể khiến tài khoản ở Việt Nam bị phong tỏa?" }
-  ],
-  "safe_alternatives_url": "https://<domain>/s?c=JP-VN-JPY-VND"
-}
-```
-
-### 4.11 Recipient View (P3)
-
-```json
-// POST /v1/me/recipient-links 🔐
-{ "product_id": "01JZ7…B", "submitted_at": "2027-06-19T12:00:00Z",
-  "expected_vnd": "16962000", "show_amount": true, "recipient_label": "Mẹ", "ttl_days": 7 }
-// 201
-{ "id": "01JZB…", "url": "https://<domain>/r/3kT9xQ…", "expires_at": "2027-06-26T12:00:00Z" }
-
-// GET /v1/r/3kT9xQ… 🔓
-{
-  "recipient_label": "Mẹ",
-  "provider": { "name": "App B", "logo_url": "…" },
-  "amount_vnd": "16962000",
-  "timeline": [
-    { "step": "SENT", "at": "2027-06-19T12:00:00Z", "done": true },
-    { "step": "PROCESSING", "done": true },
-    { "step": "EXPECTED_ARRIVAL", "earliest": "2027-06-21T01:00:00Z", "latest": "2027-06-21T03:00:00Z", "done": false }
-  ],
-  "explanation": "Hôm nay thứ Bảy, kênh này thường giải ngân vào sáng thứ Hai.",
-  "estimated_notice": "Thời gian ước tính, không phải trạng thái thật từ nhà cung cấp.",
-  "received_at": null
-}
-// POST /v1/r/3kT9xQ…/received → 204 (thông báo cho người gửi)
-// Link hết hạn/thu hồi → 410 GONE
-```
-
-### 4.12 Cổng đối tác — `POST /v1/partner-portal/reviews/{id}/reply` 🤝 · HPT
-
-```json
-// Request
-{ "body": "Cảm ơn anh đã phản hồi. Bộ phận CSKH tiếng Việt sẽ liên hệ để hỗ trợ." }
-// 201
-{ "review_id": "01JZC…", "reply": "Cảm ơn anh…", "editable_until": "2027-09-02T10:00:00Z" }
-```
-Lỗi: `403 FORBIDDEN` khi đánh giá không thuộc nhà cung cấp của tài khoản; `409 CONFLICT` khi đã có phản hồi (dùng `PATCH` để sửa trong 24 giờ).
+Lệnh bot hiểu: `/start <mã liên kết>` (kết nối tài khoản), `TẮT` hoặc `STOP` (tạm dừng mọi cảnh báo), `TỶ GIÁ` (xem tỷ giá hiện tại). Không cấu hình webhook thì ứng dụng tự nhận tin bằng long polling. Trên web thật, bot **chưa được cấu hình**.
 
 ---
 
-## 5. Kiểm thử hợp đồng
-- `xtask openapi` sinh `target/openapi.json` từ `utoipa`; CI so sánh với `docs/openapi.yaml` (sau khi chuẩn hóa) và báo lỗi nếu lệch.
-- `schemathesis run docs/openapi.yaml --base-url=$STAGING` chạy mỗi đêm.
-- Trang HTML (Askama) và JSON API gọi chung lớp service, nên kết quả hai bên luôn nhất quán. `openapi.yaml` là hợp đồng giữa các thành viên nhóm và là phụ lục của báo cáo đồ án.
+## 5. Trang HTML
+
+Trang được render ở máy chủ, gọi cùng lớp service với API JSON nên số liệu giống nhau. 🔐: cần đăng nhập. 🛡️: cần vai trò `DATA_OPS` hoặc `ADMIN`.
+
+### 5.1 Công khai
+
+| Đường dẫn | Mô tả |
+|---|---|
+| `GET /` | Trang chủ kèm bộ lọc và kết quả |
+| `GET /so-sanh?corridor=&mode=&amount=&pay_in=&payout=&speed=&promos=on` | So sánh theo tham số trên URL. Với htmx (header `HX-Request`) chỉ trả phần danh sách kết quả |
+| `GET /c/{comparison_id}` | Mở lại một lượt so sánh: chuyển hướng về `/so-sanh` với tham số cũ và tính bằng dữ liệu mới nhất |
+| `GET /c/{id}/phieu` · `GET /c/{id}/card.png?product=&label=` | Phiếu gửi người nhà và ảnh PNG 1080×1350 |
+| `GET /nha-cung-cap/{slug}` | Hồ sơ, giấy phép, sản phẩm, hạn mức |
+| `GET /bieu-do/{pair}` | Biểu đồ và nhãn xu hướng |
+| `GET /cong-cu` · `/cong-cu/gop-don` · `/cong-cu/chia-luong` · `/cong-cu/quy-doi-luong` | Công cụ tính |
+| `GET /uu-dai` · `POST /uu-dai/{id}/phan-hoi` | Ưu đãi và phản hồi mã dùng được hay không |
+| `GET /kiem-tra?q=` | Đối chiếu tên, link, số tài khoản với danh sách cấp phép |
+| `GET /huong-dan` · `/huong-dan/{slug}` | Bài hướng dẫn |
+| `GET`/`POST /bao-sai-gia` | Báo sai giá |
+| `GET /phuong-phap` | Cách tính và nguồn dữ liệu |
+| `GET /r/{token}` · `POST /r/{token}/da-nhan` | Trang cho người nhận và nút "Đã nhận được tiền" |
+| `GET /out/{product_id}?cid=` | Click-out |
+
+### 5.2 Tài khoản
+
+| Đường dẫn | Mô tả |
+|---|---|
+| `GET /dang-nhap` · `POST /dang-nhap/otp` · `POST /dang-nhap/xac-minh` | Đăng nhập OTP |
+| `GET /dang-nhap/google` · `/dang-nhap/google/callback` | Đăng nhập Google |
+| `POST /dang-xuat` 🔐 | Đăng xuất |
+| `GET`/`POST /tai-khoan` 🔐 | Tổng quan; sửa tên hiển thị và múi giờ |
+| `/tai-khoan/canh-bao` · `/tai-khoan/canh-bao/{id}` 🔐 | Tạo, tạm dừng, bật lại, xóa cảnh báo (tối đa 10 cái đang bật) |
+| `/tai-khoan/nhac-nho` · `/tai-khoan/nhac-nho/{id}` 🔐 | Nhắc gửi; đánh dấu "Đã gửi tháng này" |
+| `/tai-khoan/nguoi-nhan` · `/tai-khoan/nguoi-nhan/{id}/thu-hoi` 🔐 | Tạo và thu hồi link cho người nhận |
+| `POST /tai-khoan/telegram` · `/tai-khoan/telegram/ngat` 🔐 | Kết nối và ngắt Telegram |
+| `/tai-khoan/xuat-du-lieu` 🔐 | Tải dữ liệu cá nhân (JSON) |
+| `POST /tai-khoan/xoa` 🔐 | Xóa tài khoản ngay, phải gõ lại email |
+
+### 5.3 Quản trị 🛡️
+
+| Đường dẫn (sau `/admin`) | Mô tả |
+|---|---|
+| `/` | Tổng quan, tỷ giá chờ duyệt, độ tươi dữ liệu |
+| `/providers`, `/providers/{id}`, `/providers/{id}/licenses`, `/licenses/{id}` | Nhà cung cấp và giấy phép |
+| `/products/new`, `/products`, `/products/{id}`, `/products/{id}/fees`, `/products/{id}/rates` | Sản phẩm, biểu phí, tỷ giá nhập tay |
+| `/rates/{id}/approve`, `/rates/{id}/reject` | Duyệt tỷ giá lệch > 5%; người nhập không tự duyệt được (BR-19) |
+| `/promos`, `/holidays`, `/guides`, `/licensed` | Ưu đãi, ngày lễ, hướng dẫn, danh sách tổ chức được cấp phép |
+| `/reports` | Báo sai giá |
+| `/users`, `/audit` | Phân quyền, nhật ký |
+| `/demo` | Chạy kịch bản demo, chỉ khi `DEMO_MODE=true` |
+
+---
+
+## 6. Phần dự kiến (chưa có)
+
+[openapi.yaml](openapi.yaml) vẫn giữ đặc tả của các endpoint dưới đây để tham khảo cho chương "Hướng phát triển". Trường `x-status` cho biết tình trạng:
+
+| `x-status` | Nghĩa | Gồm |
+|---|---|---|
+| `implemented` | Đang chạy | 12 endpoint ở §3 |
+| `html-only` | Đã có trang HTML (ghi ở `x-html-route`), **chưa có JSON** | Mở lại so sánh, báo sai giá, phiếu, ưu đãi, hướng dẫn, kiểm tra kênh, đăng nhập, hồ sơ, kênh thông báo, cảnh báo, nhắc nhở, link người nhận, biểu phí và tỷ giá trong quản trị |
+| `planned` | Chưa có ở dạng nào | Lịch sử "kênh tốt nhất", gợi ý ngày gửi dạng JSON, và toàn bộ phần HPT: đánh giá, hỏi đáp, kiểm tra hồ sơ, báo cáo kênh đáng ngờ, nhật ký gửi tiền và thuế, webhook LINE/Zalo/Messenger, cổng đối tác, kiểm duyệt |
+
+Nếu làm API JSON cho phần cần đăng nhập thì dùng lại cookie phiên và thêm header CSRF; phân trang bằng con trỏ (`cursor`, `limit`).
+
+---
+
+## 7. Kiểm tra tài liệu khớp với hệ thống
+
+`openapi.yaml` viết tay nên phải tự giữ cho khớp:
+1. Đổi `crates/app/src/api.rs` hoặc `dto.rs` thì sửa `openapi.yaml` và tài liệu này trong cùng commit.
+2. Trước mỗi lần phát hành, gọi thử 12 endpoint trên web thật và so tên trường, kiểu dữ liệu với schema.
+
+Lần kiểm tra gần nhất: 23/12/2026, bản `v0.5.0`. Bước này chưa có trong CI.

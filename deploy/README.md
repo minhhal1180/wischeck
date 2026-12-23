@@ -1,7 +1,7 @@
 # Triển khai Wischeck lên máy chủ (Azure VM + Cloudflare Tunnel)
 
 Sổ tay thao tác đi kèm [docs/06-ke-hoach-trien-khai.md](../docs/06-ke-hoach-trien-khai.md).
-Máy đích: Ubuntu Server 24.04 LTS x64, 1 vCPU / 1 GiB (Azure Standard_B1s).
+Máy đích: Ubuntu Server 24.04 LTS x64, 1 GiB RAM trở lên (đang dùng Azure Standard_B2ats_v2, 2 vCPU / 1 GiB).
 
 | File | Vai trò |
 |---|---|
@@ -9,7 +9,7 @@ Máy đích: Ubuntu Server 24.04 LTS x64, 1 vCPU / 1 GiB (Azure Standard_B1s).
 | `install.sh` | Cài hoặc cập nhật một bản phát hành (`.tar.gz` từ GitHub Release); tự quay lại bản trước nếu lỗi |
 | `wischeck.service` | Dịch vụ systemd, khóa quyền, chỉ ghi được vào `/var/lib/wischeck` |
 | `wischeck.env.example` | Mẫu `/etc/wischeck/wischeck.env` |
-| `wischeck-admin` | Chạy lệnh quản trị (`seed`, `make-admin`, `poll-fx`, `backfill`) với cấu hình production |
+| `wischeck-admin` | Chạy lệnh quản trị (`seed`, `make-admin`, `ingest`, `poll-fx`, `backfill`) với cấu hình production |
 | `backup.sh` | Sao lưu CSDL hằng ngày, giữ 7 bản, đẩy ra ngoài máy bằng rclone (tùy chọn) |
 
 Bố cục trên máy chủ:
@@ -28,14 +28,16 @@ Portal → **Create a resource → Virtual machine**:
 
 | Mục | Giá trị |
 |---|---|
-| Resource group | `wischeck-rg` (tạo mới) |
-| Virtual machine name | `wischeck-prod` |
-| Region | Southeast Asia |
+| Resource group | `wischeck_group` (tạo mới) |
+| Virtual machine name | `wischeck` |
+| Region | East Asia |
 | Image | Ubuntu Server 24.04 LTS – x64 Gen2 |
-| Size | Standard_B1s (nhãn *free services eligible*) |
+| Size | Standard_B2ats_v2 (2 vCPU, 1 GiB) |
 | Authentication | SSH public key · username `azureuser` · dán nội dung `wischeck_azure.pub` |
 | Public inbound ports | Allow selected ports → chỉ **SSH (22)** |
 | OS disk | Standard SSD |
+
+Gói Azure for Students chỉ cho tạo tài nguyên ở một số vùng. Lỗi `RequestDisallowedByAzure` nghĩa là vùng đang chọn không được phép; đổi sang vùng khác (với tài khoản của nhóm: Central India, East Asia, Indonesia Central, Japan West, Korea Central). Cỡ máy bị báo hết hạn mức thì chọn cỡ khác trong cùng nhóm B.
 
 Trước khi bấm **Create**, xem giá ước tính ở bước **Review + create**. Sau khi tạo, vào **Cost Management → Budgets**, đặt cảnh báo khoảng 10 USD.
 
@@ -69,7 +71,10 @@ Cần tên miền đã ở trạng thái **Active** trên Cloudflare. Tên mục
    ```bash
    sudo cloudflared service install <TOKEN>
    ```
-3. Thêm **Public hostname**: chọn tên miền (ví dụ `wischeck.<ten-mien>`), Service = `HTTP`, URL = `127.0.0.1:8080`.
+3. Mở tunnel vừa tạo → tab **Routes → Add route → Published application**: chọn tên miền, Service = `HTTP`, URL = `127.0.0.1:8080`. Không chọn *Hostname routes* hay *Private*, vì hai loại đó chỉ dành cho mạng nội bộ. Trên dashboard cũ, mục này tên là **Public hostname**.
+4. Vào tên miền → **SSL/TLS → Edge Certificates**, bật **Always Use HTTPS**. Không bật thì địa chỉ `http://` vẫn trả trang mà không chuyển sang HTTPS.
+
+Token tunnel là bí mật: không gửi qua chat, không commit. Lộ thì tạo lại token trên dashboard rồi cài lại.
 
 Máy chủ không mở cổng web nào. cloudflared tự kết nối ra Cloudflare.
 
@@ -84,23 +89,30 @@ Lần đầu, script tạo `/etc/wischeck/wischeck.env` từ mẫu rồi dừng.
 ```bash
 sudo nano /etc/wischeck/wischeck.env
 sudo systemctl enable --now wischeck
-wischeck-admin seed                    # dữ liệu mẫu + tỷ giá thật + 90 ngày lịch sử
+wischeck-admin seed                    # hành lang, ngày lễ, hướng dẫn + tỷ giá thật + 90 ngày lịch sử
+wischeck-admin ingest                  # kéo ngay dữ liệu các hãng (sau đó dịch vụ tự kéo mỗi giờ)
 wischeck-admin make-admin <email>      # cấp quyền quản trị
 curl -s http://127.0.0.1:8080/healthz  # → ok
 ```
 
-Chưa cấu hình SMTP thì mã OTP đăng nhập nằm trong log: `journalctl -u wischeck | grep "mã OTP" | tail -1`.
+Với `DEMO_MODE=false`, lệnh `seed` không tạo nhà cung cấp mẫu; dữ liệu các hãng đến từ `ingest`.
+
+Đăng nhập tại `/dang-nhap`. Chưa cấu hình SMTP thì mã OTP đăng nhập nằm trong log: `journalctl -u wischeck | grep "mã OTP" | tail -1`.
 
 Kiểm tra sau deploy:
-- [ ] `https://<tên miền>/` hiện kết quả so sánh.
+- [ ] `https://<tên miền>/` hiện kết quả so sánh cho cả 3 hành lang.
 - [ ] Ảnh phiếu PNG tải được.
 - [ ] Đăng nhập bằng OTP, vào được `/admin`.
 - [ ] Đăng ký Google OAuth và webhook Telegram với URL chính thức (nếu dùng).
 
 ## 5. Cập nhật phiên bản
 
-1. Trên máy dev: gắn tag và đẩy lên, ví dụ `git tag v0.3.0 && git push origin v0.3.0`. Workflow `release.yml` build và đính gói vào GitHub Release.
-2. Tải gói mới về, `scp` lên máy chủ như bước 2, rồi chạy `sudo <thư mục gói>/deploy/install.sh <gói>.tar.gz`.
+1. Đẩy code lên `main`, chờ workflow **CI** đạt.
+2. Gắn tag và đẩy lên, ví dụ `git tag v0.6.0 && git push origin v0.6.0`. Workflow **Release** build và đính gói cùng file `.sha256` vào GitHub Release (khoảng 7–8 phút).
+3. Tải gói mới về, so `sha256`, `scp` lên máy chủ như bước 2, giải nén, rồi chạy `sudo <thư mục gói>/deploy/install.sh <gói>.tar.gz`.
+4. Mở web, thử so sánh cả 3 hành lang.
+
+Chỉ sửa tài liệu thì không cần gắn tag hay deploy.
 
 Nếu `/healthz` không lên trong 30 giây, script tự quay lại bản trước và in log lỗi.
 
@@ -115,13 +127,23 @@ Migration CSDL chỉ được *thêm* (bảng, cột có giá trị mặc địn
 
 ## 6. Sao lưu và khôi phục
 
-Cron chạy `wischeck-backup` lúc 02:00 hằng ngày, giữ 7 bản trong `/var/backups/wischeck`.
+File `/etc/cron.d/wischeck` chạy `wischeck-backup` lúc 02:00 hằng ngày (giờ máy chủ, UTC), giữ 7 bản trong `/var/backups/wischeck`.
+
+> **Lỗi đã biết (đến `v0.5.0`):** `install.sh` ghi dòng `RCLONE_REMOTE=` để trống. Cron trên Ubuntu coi đó là sai cú pháp và **bỏ qua cả file**, nên không có bản sao lưu nào được tạo. Sau khi cài, xóa dòng đó (hoặc điền giá trị thật):
+>
+> ```bash
+> sudo sed -i '/^RCLONE_REMOTE=$/d' /etc/cron.d/wischeck
+> sudo -u wischeck wischeck-backup                              # chạy thử, in ra đường dẫn bản sao
+> sudo journalctl -u cron --since -5min | grep -i error          # không được có "bad minute"
+> ```
+
+Hôm sau kiểm tra lại: `sudo ls -lt /var/backups/wischeck` phải có bản mới lúc 02:00.
 
 Đẩy bản sao ra ngoài máy:
 
 ```bash
 sudo -u wischeck rclone config               # tạo remote, ví dụ "gdrive" (Google Drive của nhóm)
-sudo nano /etc/cron.d/wischeck               # RCLONE_REMOTE=gdrive:wischeck-backup
+sudo nano /etc/cron.d/wischeck               # thêm dòng RCLONE_REMOTE=gdrive:wischeck-backup
 sudo -u wischeck wischeck-backup             # chạy thử
 ```
 
@@ -137,6 +159,8 @@ sudo systemctl start wischeck
 Thử khôi phục ít nhất một lần trước buổi bảo vệ, và ghi lại thời gian khôi phục.
 
 ## 7. Demo dự phòng trên laptop (Docker)
+
+Chưa build thử lần nào; cần chạy thử trước buổi bảo vệ. Bản này bật `DEMO_MODE=true` (có Demo A–D và kịch bản demo).
 
 ```bash
 docker compose up --build              # http://localhost:8080, tự tạo dữ liệu mẫu
@@ -157,5 +181,8 @@ docker compose up --build app
 | Trạng thái | `systemctl status wischeck cloudflared` |
 | Log | `journalctl -u wischeck -f` |
 | Khởi động lại | `sudo systemctl restart wischeck` |
-| Kéo tỷ giá ngay | `wischeck-admin poll-fx` |
+| Kéo dữ liệu các hãng ngay | `wischeck-admin ingest` |
+| Kéo tỷ giá thị trường ngay | `wischeck-admin poll-fx` |
+| Bản đang chạy | `readlink /opt/wischeck/current` |
+| Mã OTP khi chưa có SMTP | `journalctl -u wischeck \| grep "mã OTP" \| tail -1` |
 | Dung lượng | `df -h /`, `du -sh /var/backups/wischeck /var/lib/wischeck` |

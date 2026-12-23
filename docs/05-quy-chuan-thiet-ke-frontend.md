@@ -2,12 +2,14 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.0 |
+| Phiên bản | 1.1, cập nhật 23/12/2026 theo bản `v0.5.0` |
 | Phạm vi | Toàn bộ giao diện web app (trang người dùng, trang người nhận, trang quản trị, ảnh phiếu so sánh) |
 | Phong cách | **Nền trắng · xanh dương kiểu Facebook · công nghệ, vuông vức** |
-| Công nghệ áp dụng | Askama (template) + htmx + Tailwind CSS (CLI standalone) + uPlot |
+| Công nghệ áp dụng | Askama (template) + htmx + CSS viết tay trên design token; biểu đồ SVG tự vẽ. Không dùng framework CSS hay thư viện biểu đồ |
 | File đi kèm | [design/tokens.css](design/tokens.css) (design token) · [design/preview.html](design/preview.html) (trang xem trước component) |
 | Tài liệu liên quan | [01-ke-hoach-phat-trien.md](01-ke-hoach-phat-trien.md) · [02-URD.md](02-URD.md) §6 (yêu cầu trải nghiệm) · [03-SRS.md](03-SRS.md) §7.1 |
+
+> **Thành phần chưa dùng:** toast, modal, bottom sheet, tooltip ⓘ, skeleton và spinner trong nút đã có quy chuẩn (đánh dấu *chưa dùng* ở §9) nhưng giao diện hiện tại chưa cần tới. Khi thêm thì làm theo đúng mục đó.
 
 > **Ghi chú thương hiệu:** bảng màu *lấy cảm hứng* từ xanh dương của Facebook. Wischeck **không** dùng logo, tên, biểu tượng hay hình ảnh của Facebook/Meta.
 
@@ -22,7 +24,7 @@
 | 3 | **Trắng và thoáng** | Nền trắng tuyệt đối; phân vùng bằng đường kẻ 1px và nền xám rất nhạt, hạn chế đổ bóng |
 | 4 | **Một màu hành động** | Chỉ xanh dương dùng cho hành động và trạng thái đang chọn. Đỏ, xanh lá, vàng chỉ mang nghĩa (lỗi/phí ẩn, tốt, cảnh báo) |
 | 5 | **Mobile-first, máy yếu, mạng yếu** | Thiết kế ở 360px trước; JS tối thiểu; không ảnh trang trí nặng |
-| 6 | **Dễ hiểu với người không rành tài chính** | Câu chữ ngắn, xưng "bạn", có ⓘ giải thích thuật ngữ |
+| 6 | **Dễ hiểu với người không rành tài chính** | Câu chữ ngắn, xưng "bạn", thuật ngữ được giải thích ở trang `/phuong-phap` |
 
 ---
 
@@ -115,7 +117,7 @@ Code chỉ dùng **token ngữ nghĩa**, không dùng hex hay token gốc trực
 ## 3. Kiểu chữ
 
 ### 3.1 Font
-- **Chính:** **Be Vietnam Pro** (Google Fonts, giấy phép OFL, hỗ trợ đầy đủ dấu tiếng Việt). **Tự host** file `woff2` trong `static/fonts/` (chỉ các weight 400, 500, 600, 700, subset `latin` + `vietnamese`), `font-display: swap`.
+- **Chính:** **Be Vietnam Pro** (Google Fonts, giấy phép OFL, hỗ trợ đầy đủ dấu tiếng Việt). Trang web tải từ **Google Fonts** (weight 400, 500, 600, 700, `display=swap`). Ảnh phiếu PNG dùng file TTF trong `assets/fonts/` (400, 600, 700).
 - **Fallback:** `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`.
 - **Mono** (mã tham chiếu, ID, mã ưu đãi): `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`. Chỉ dùng cho dữ liệu kỹ thuật, không dùng làm nhãn trang trí.
 - **Số:** mọi con số tiền, tỷ giá, phần trăm dùng `font-variant-numeric: tabular-nums` để các cột thẳng hàng.
@@ -161,6 +163,8 @@ Code chỉ dùng **token ngữ nghĩa**, không dùng hex hay token gốc trực
 | `lg` | 1024px | 12 | 960px |
 | `xl` | 1280px | 12 | 1120px |
 
+Đây là thang chuẩn khi thiết kế; các mốc đang dùng trong CSS ghi ở §11.2.
+
 Trang so sánh trên desktop: cột trái 4/12 (form + bộ lọc, dính khi cuộn), cột phải 8/12 (kết quả).
 
 ### 4.3 Kích thước chạm
@@ -182,7 +186,7 @@ Wischeck dùng **góc vuông** làm ngôn ngữ hình khối chính.
 **Quy tắc:**
 1. Không thành phần nào ngoài danh sách `--r-container` và `--r-full` được bo góc.
 2. Vòng focus cũng vuông (dùng `outline`, không dùng `box-shadow` bo tròn).
-3. Trong Tailwind, chỉ dùng `rounded-none` (mặc định), `rounded-container`, `rounded-full`. Các lớp `rounded-sm|md|lg|xl|2xl|3xl` bị cấm (CI có bước kiểm tra, xem §11.3).
+3. Trong CSS, `border-radius` chỉ nhận `var(--r-0)`, `var(--r-container)` hoặc `var(--r-full)`, không viết số trực tiếp (CI có bước kiểm tra, xem §11.3).
 
 ---
 
@@ -213,25 +217,26 @@ Wischeck dùng **góc vuông** làm ngôn ngữ hình khối chính.
 
 ## 7. Icon & hình ảnh
 
-- Bộ icon: **Lucide** (giấy phép ISC), nhúng dạng SVG sprite tự host; nét 1.75px; kích thước 16px (trong chữ nhỏ), **20px** (mặc định), 24px (điều hướng).
+- Bộ icon: **Lucide** (giấy phép ISC), nhúng thẳng dạng `<symbol>` trong `templates/base.html` và dùng qua `<use href="#i-…"/>`; nét 1.75px; kích thước 16px (trong chữ nhỏ), **20px** (mặc định), 24px (điều hướng).
 - Màu icon kế thừa `currentColor`; icon trang trí đặt `aria-hidden="true"`, icon đứng một mình phải có `aria-label`.
-- Bộ icon dùng chung:
+- Icon đang có:
 
-| Ý nghĩa | Icon Lucide |
-|---|---|
-| Có giấy phép | `shield-check` |
-| Phí ẩn | `eye-off` |
-| Tốc độ/ETA | `clock` |
-| Cảnh báo tỷ giá | `bell` |
-| Tốt nhất | `trophy` hoặc `badge-check` |
-| Thông tin ⓘ | `info` |
-| Cảnh báo | `triangle-alert` |
-| Nộp tiền mặt | `store` |
-| Ngân hàng | `landmark` |
-| Ví điện tử | `wallet` |
-| Chia sẻ | `share-2` |
-| Mở trang nhà cung cấp | `arrow-up-right` |
+| Ý nghĩa | `id` trong `base.html` | Icon Lucide |
+|---|---|---|
+| Có giấy phép | `i-shield` | `shield-check` |
+| Phí ẩn, tổng chi phí | `i-eyeoff` | `eye-off` |
+| Tốc độ/ETA | `i-clock` | `clock` |
+| Cảnh báo tỷ giá | `i-bell` | `bell` |
+| Tốt nhất | `i-trophy` | `trophy` |
+| Thông tin | `i-info` | `info` |
+| Cảnh báo | `i-alert` | `triangle-alert` |
+| Đang chọn, thành công | `i-check` | `check` |
+| Đóng, bỏ | `i-x` | `x` |
+| Chia sẻ | `i-share` | `share-2` |
+| Mở trang nhà cung cấp | `i-out` | `arrow-up-right` |
+| Menu di động | `i-menu` | `menu` |
 
+- Cần icon mới thì chép `path` từ Lucide vào `base.html`, không thêm file hay thư viện.
 - Logo nhà cung cấp: dùng **biểu tượng chính thức** do chính hãng công bố trên trang web (apple-touch-icon, favicon hoặc phần biểu tượng cắt từ logo chính thức), lưu trong `static/img/providers/<slug>.png` (96×96, nền trong suốt), không tải trực tiếp từ trang của hãng. Hiển thị trong khung vuông 40×40 (thẻ) hoặc 32×32 (bảng), nền trắng, viền `--c-border`, `object-fit: contain`, đệm 2px. Không tự vẽ lại, đổi màu hay bóp méo logo. Chưa có logo thì dùng ô chữ cái đầu. **Khung không bo tròn** (logo gốc của hãng có bo góc thì giữ nguyên).
 - Logo Wischeck: biểu tượng "WiC" (nền xanh gradient, góc bo sẵn trong ảnh) 32×32px đặt trước chữ "wischeck" viết thường, Be Vietnam Pro 700, màu `--c-brand`. File: `static/img/logo-{64,192,512}.png`, `favicon.ico`, `apple-touch-icon.png`.
 
@@ -242,7 +247,7 @@ Wischeck dùng **góc vuông** làm ngôn ngữ hình khối chính.
 | Token | Giá trị | Dùng cho |
 |---|---|---|
 | `--dur-fast` | 120ms | Hover, đổi màu nút |
-| `--dur-base` | 200ms | Mở rộng chi tiết phí, dropdown, toast |
+| `--dur-base` | 200ms | Làm mờ kết quả khi đang tải, dropdown |
 | `--ease` | `cubic-bezier(0.2, 0, 0, 1)` | Mọi chuyển động |
 
 - Chỉ chuyển động `opacity`, `transform`, `background-color`, `border-color`.
@@ -253,14 +258,14 @@ Wischeck dùng **góc vuông** làm ngôn ngữ hình khối chính.
 
 ## 9. Thành phần (component)
 
-> Quy ước tên class: `wc-<component>` và `wc-<component>--<biến thể>`. Mỗi component là một **macro Askama** trong `templates/components/` để mọi trang dùng chung.
+> Kiểu dáng của mọi component nằm trong [static/css/app.css](../static/css/app.css). Nút dùng tiền tố `wc-btn`; các component khác dùng tên ngắn: `card`, `badge`, `chip`, `seg`, `alert`, `panel`, `field`, `inp`. Không có macro: template viết thẳng HTML với các class này.
 
 ### 9.1 Button
 
 | Biến thể | Nền | Chữ | Viền | Hover | Dùng cho |
 |---|---|---|---|---|---|
 | `primary` | `--c-action` | trắng | không | `--c-action-hover` | Hành động chính duy nhất của màn hình ("So sánh", "Gửi với App B", "Tạo cảnh báo") |
-| `secondary` | trắng | `--c-action` | 1px `--c-action` | nền `blue-50`, chữ `blue-700` | Hành động phụ ("Tạo phiếu gửi người nhà", "Chi tiết") |
+| `secondary` | trắng | `--c-action` | 1px `--c-action` | nền `blue-50`, chữ `blue-700` | Hành động phụ ("Gửi người nhà", "Website") |
 | `neutral` | `--c-bg-muted` | `--c-text` | 1px `gray-300` | nền `gray-200` | Hủy, đóng, hành động trung tính |
 | `ghost` | trong suốt | `--c-action` | không | nền `blue-50` | Hành động nhỏ trong thẻ, thanh công cụ |
 | `danger` | `--c-danger` | trắng | không | `--c-danger-strong` | Xóa cảnh báo, xóa tài khoản |
@@ -281,17 +286,12 @@ Wischeck dùng **góc vuông** làm ngôn ngữ hình khối chính.
   - `:focus-visible` → `outline: 2px solid var(--c-brand); outline-offset: 2px`.
   - `:active` → nền `blue-800`.
   - `disabled` → nền `gray-100`, chữ `gray-500`, viền `gray-300`, `cursor: not-allowed`.
-  - `loading` → giữ nguyên độ rộng, thay icon bằng spinner 16px, `aria-busy="true"`.
+  - `loading` *(chưa dùng)* → giữ nguyên độ rộng, thay icon bằng spinner 16px, `aria-busy="true"`.
 - Nhãn là động từ + đối tượng, viết hoa chữ đầu: "Tạo cảnh báo", không viết "TẠO CẢNH BÁO" hay "OK".
 
 ```html
-{# templates/components/button.html #}
-{% macro button(label, variant="primary", size="md", icon="", type="button", attrs="") %}
-<button type="{{ type }}" class="wc-btn wc-btn--{{ variant }} wc-btn--{{ size }}" {{ attrs|safe }}>
-  {% if icon != "" %}<svg class="wc-icon" aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"/></svg>{% endif %}
-  <span>{{ label }}</span>
-</button>
-{% endmacro %}
+<button class="wc-btn wc-btn--primary wc-btn--lg full" type="submit">So sánh</button>
+<a class="wc-btn wc-btn--secondary" href="…"><svg class="icon"><use href="#i-share"/></svg>Gửi người nhà</a>
 ```
 
 ### 9.2 Ô nhập (Input, Select, Textarea)
@@ -303,9 +303,9 @@ Wischeck dùng **góc vuông** làm ngôn ngữ hình khối chính.
 - **Nhãn luôn nằm trên ô** (14px/600), không dùng placeholder thay nhãn. Placeholder chỉ là ví dụ ("Ví dụ: 100.000").
 - **Ô nhập số tiền** (thành phần quan trọng nhất):
   - `inputmode="decimal"`, tự định dạng dấu chấm phân cách hàng nghìn khi gõ ("100.000").
-  - Hậu tố loại tiền đặt trong ô, bên phải: khối vuông nền `gray-50`, viền trái `gray-200`, chữ 16px/600 ("JPY ▾").
+  - Hậu tố loại tiền đặt trong ô, bên phải: khối vuông nền `gray-50`, viền trái `gray-200`, chữ 16px/600 ("JPY"). Đổi loại tiền bằng ô "Chuyển từ", không phải ở đây.
   - Cỡ chữ giá trị 20px/600 (`tabular-nums`) để nổi bật.
-  - Nút gợi ý nhanh dạng chip bên dưới: `50.000` · `100.000` · `200.000`.
+  - Nút gợi ý nhanh dạng chip bên dưới, giá trị theo hành lang (ví dụ JPY: `50.000` · `100.000` · `200.000`).
 
 ### 9.3 Checkbox, Radio, Switch
 | Thành phần | Kích thước | Hình | Trạng thái chọn |
@@ -318,8 +318,9 @@ Wischeck dùng **góc vuông** làm ngôn ngữ hình khối chính.
 - Cao 36px (vùng chạm vẫn đạt 44px nhờ khoảng cách), padding 12px, chữ 14px/500, **góc vuông**.
 - Mặc định: nền trắng, viền `gray-300`, chữ `--c-text`.
 - Đang chọn: nền `blue-50`, viền `--c-action`, chữ `blue-700`, icon ✓ 16px ở đầu.
-- Nhóm chip xuống dòng tự nhiên (`flex-wrap`), khoảng cách 8px; có nút "Xóa lọc" (`ghost`, `sm`) cuối nhóm.
-- Dùng `<button aria-pressed="true|false">` hoặc checkbox ẩn có `<label>`.
+- **Bị khóa** (`disabled`): nền `gray-100`, viền `gray-200`, chữ `--c-text-2`, con trỏ `not-allowed`, `title` ghi lý do. Dùng khi chưa hãng nào trên hành lang có cách nộp/nhận đó. Chip đang chọn thì không khóa, để người dùng bỏ chọn được. Dưới nhóm có một dòng `caption` giải thích ô xám.
+- Nhóm chip xuống dòng tự nhiên (`flex-wrap`), khoảng cách 8px. Khi lọc ra danh sách rỗng, vùng kết quả có nút "Bỏ bớt bộ lọc".
+- Dùng checkbox ẩn có `<label>`, để form vẫn chạy khi không có JavaScript.
 
 ### 9.5 Badge (nhãn trạng thái)
 Cao 24px, padding 8px, chữ 13px/600, **góc vuông**, có icon 14px.
@@ -331,12 +332,13 @@ Cao 24px, padding 8px, chữ 13px/600, **góc vuông**, có icon 14px.
 | Tức thì / Trong ngày / 1–3 ngày | Nền `gray-100`, chữ `--c-text` | icon `clock` + "Tức thì" |
 | Có thể chưa cập nhật | Nền `--c-warning-bg`, chữ `--c-warning` | icon `triangle-alert` |
 | Ưu đãi người mới | Viền `--c-action`, chữ `blue-700`, nền trắng | |
-| Tài trợ | Nền `gray-100`, chữ `gray-600` | Luôn tách riêng, không nằm trong bảng xếp hạng |
+| Đang kiểm tra lại / Đang xác minh | Nền `--c-warning-bg`, chữ `--c-warning` | Kênh có nhiều báo sai giá; ưu đãi có nhiều phản hồi không dùng được |
+| Tài trợ *(chưa dùng)* | Nền `gray-100`, chữ `gray-600` | Nếu có thì luôn tách riêng, không nằm trong bảng xếp hạng |
 
 ### 9.6 Segmented control (chọn chế độ "Tôi gửi" / "Nhà tôi nhận")
 - Hai ô liền nhau, cao 40px, **góc vuông**, viền ngoài 1px `gray-300`.
 - Ô đang chọn: nền `--c-action`, chữ trắng 600. Ô còn lại: nền trắng, chữ `--c-text-2`.
-- `role="radiogroup"`; dùng phím mũi tên để chuyển.
+- Là hai `<input type="radio">` ẩn có `<label>`, nên phím mũi tên chuyển được sẵn.
 
 ### 9.7 Tab
 - Chữ 15px/600; tab đang chọn có chữ `--c-action` và **gạch chân 2px vuông** `--c-action`; tab khác chữ `--c-text-2`.
@@ -346,18 +348,20 @@ Cao 24px, padding 8px, chữ 13px/600, **góc vuông**, có icon 14px.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ [Nhận nhiều nhất] [Có giấy phép]                 #1      │
+│ [Nhận nhiều nhất] [Có giấy phép] [Tức thì]        #1     │
 │ ┌──┐ App B                                               │
 │ └──┘ Chuyển khoản → Tài khoản ngân hàng VN               │
 │                                                          │
 │ Người nhà nhận                                           │
 │ 16.962.126 đ                         (display, 700)      │
 │                                                          │
-│ Phí 980 ¥ (~168.560 đ) · Phí ẩn tỷ giá ~69.314 đ (0,41%) │
-│ Tỷ giá 171,30 · Thị trường 172,00                        │
-│ ⏱ Tức thì · về trước 12:40 hôm nay                       │
+│ ◌ Mất ~238.000 đ (phí ~169.000 đ + tỷ giá ~69.000 đ)     │
+│ Phí 980 ¥ · Tỷ giá 171,30                                │
+│ Về trước 12:40 hôm nay                                   │
+│ ▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░                                      │
 │ ──────────────────────────────────────────────────────── │
-│ [ Chi tiết ]                     [ Gửi với App B ↗ ]     │
+│ [ Gửi người nhà ]                [ Gửi với App B ↗ ]     │
+│ Hồ sơ & giấy phép · Báo sai giá                          │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -366,18 +370,20 @@ Cao 24px, padding 8px, chữ 13px/600, **góc vuông**, có icon 14px.
 | Khung | Nền trắng, viền 1px `--c-border`, **góc vuông**, padding 16/20px |
 | Kết quả #1 | Nền `blue-50`, viền 1px `--c-action` (không dùng thanh màu bên cạnh) |
 | Thứ hạng | Góc phải trên, mono 14px `--c-text-2` ("#1") |
-| Số thực nhận | `display` (#1) hoặc 28px/700 (các hạng khác), `tabular-nums`, màu `--c-text` |
-| Chênh lệch với #1 | Ngay dưới số thực nhận, 14px `--c-danger`: "Ít hơn 20.126 đ so với kênh tốt nhất" |
-| Phí ẩn | Màu `--c-danger`, có icon `eye-off` và ⓘ giải thích; nếu tỷ giá tốt hơn thị trường thì hiển thị "Tốt hơn thị trường 0,2%" màu `--c-success` |
+| Số lớn nhất | Chế độ "Tôi gửi": số VND người nhà nhận. Chế độ "Nhà tôi nhận": **số ngoại tệ phải trả**, nhãn "Bạn phải trả", dòng phụ "Người nhà nhận …". `display` (#1) hoặc 28px/700 (các hạng khác), `tabular-nums`, màu `--c-text` |
+| Chênh lệch với #1 | Ngay dưới số lớn, 14px `--c-danger`: "−20.126 đ so với #1" hoặc "Trả thêm 624 ₩ so với #1" |
+| Tổng chi phí | Màu `--c-danger`, có icon `i-eyeoff`: "Mất ~… (phí ~… + tỷ giá ~…)". Tỷ giá tốt hơn thị trường thì nói rõ là tốt hơn, không gọi là phí (BR-11) |
 | Thanh chi phí | Thanh ngang phẳng 6px chia 2 đoạn: phí niêm yết (`gray-500`) + phí ẩn (`--c-danger`), độ dài tỷ lệ với tổng chi phí của kênh tệ nhất |
-| Hành động | `secondary` "Chi tiết" (mở rộng tại chỗ bằng htmx) + `primary` "Gửi với …" (icon `arrow-up-right`). Trên mobile cả hai nút rộng 50% |
-| Không đủ điều kiện | Toàn thẻ `opacity: .6`, lý do màu `--c-warning`, không có nút "Gửi với …" |
+| Điều kiện của kênh | Alert cảnh báo ngay dưới tên hãng: "Điều kiện: …" |
+| Nộp tiền mặt | Khối `<details>` "Cách nộp tiền mặt" nếu kênh có thông tin |
+| Hành động | `secondary` "Gửi người nhà" (mở phiếu) + `primary` "Gửi với …" (icon `i-out`, mở tab mới). Trên mobile mỗi nút rộng 50% |
+| Không đủ điều kiện | Toàn thẻ `opacity: .6`, lý do trong alert cảnh báo, không có nút hành động |
 
 ### 9.9 Bảng (desktop, trang quản trị)
 - **Không bo góc**, viền ngoài 1px `--c-border`; header nền `gray-50`, chữ 14px/600 `--c-text-2`.
 - Hàng cao 48px (người dùng) / 40px (quản trị); kẻ ngang 1px; hover hàng nền `gray-50`.
 - Cột số căn phải, `tabular-nums`; cột hành động căn phải.
-- Trên mobile (< 600px): bảng chuyển thành danh sách xếp chồng (mỗi ô có nhãn) hoặc đặt trong vùng cuộn ngang.
+- Trên mobile: bảng nằm trong vùng cuộn ngang (`.scroll`).
 
 ### 9.10 Alert / Banner
 - Toàn chiều rộng khung chứa, **góc vuông**, padding 12/16px, icon 20px bên trái, viền 1px cùng tông màu.
@@ -391,50 +397,59 @@ Cao 24px, padding 8px, chữ 13px/600, **góc vuông**, có icon 14px.
 
 Banner cố định: *"Dự án học thuật — số liệu mang tính tham khảo"* ở chân trang (caption, `gray-600`); banner vàng *"Đang ở chế độ demo"* khi `DEMO_MODE=true`.
 
-### 9.11 Toast
+### 9.11 Toast *(chưa dùng)*
+Hiện tại phản hồi sau thao tác hiển thị bằng alert ngay trên trang.
+
 Góc dưới (mobile: đáy màn hình, rộng 100% − 32px; desktop: góc phải dưới, rộng 360px), nền `gray-900`, chữ trắng, **góc vuông**, `--sh-2`, tự ẩn sau 4 giây, có nút đóng; `role="status"`.
 
-### 9.12 Modal & Bottom sheet
+### 9.12 Modal & Bottom sheet *(chưa dùng)*
+Hiện tại hành động nguy hiểm nhất (xóa tài khoản) xác nhận bằng cách gõ lại email trong form.
+
 - Desktop: modal rộng tối đa 520px, `--r-container` (4px), `--sh-3`, lớp phủ `rgba(28,30,33,.5)`.
 - Mobile: bottom sheet trượt từ đáy, bo 4px ở 2 góc trên, có thanh kéo 32×4px **vuông** màu `gray-300`.
 - Tiêu đề h3, nút đóng `ghost` icon `x` (44px), nút hành động ở đáy (primary bên phải).
 - Bẫy focus (focus trap) khi mở; `Esc` để đóng; trả focus về nút đã mở.
 
-### 9.13 Tooltip / Giải thích ⓘ
+### 9.13 Tooltip / Giải thích ⓘ *(chưa dùng)*
+Hiện tại phần giải thích nằm ở trang `/phuong-phap`.
+
 - Bấm (không chỉ hover) vào icon `info` để mở popover rộng tối đa 280px, **góc vuông**, nền trắng, viền `--c-border`, `--sh-2`, chữ 14px.
 - Nội dung mẫu cho "Phí ẩn": *"Chênh lệch giữa tỷ giá app áp dụng và tỷ giá thị trường. Bạn không thấy khoản này trên app, nhưng người nhà nhận ít tiền hơn."*
 
 ### 9.14 Skeleton, trạng thái rỗng, lỗi
-- Skeleton: khối **vuông** nền `gray-100`, hiệu ứng nhấp nháy opacity (tắt khi reduced motion), cùng kích thước với nội dung thật.
-- Trạng thái rỗng: icon 40px `gray-500`, tiêu đề h3, một câu hướng dẫn, một nút hành động (ví dụ: "Không có kênh phù hợp với bộ lọc" → nút "Bỏ bớt bộ lọc").
-- Lỗi tải: alert lỗi + nút "Thử lại" (`secondary`).
+- Skeleton *(chưa dùng; khi tải, danh sách kết quả mờ đi theo §8)*: khối **vuông** nền `gray-100`, hiệu ứng nhấp nháy opacity (tắt khi reduced motion), cùng kích thước với nội dung thật.
+- Trạng thái rỗng: khung viền nét đứt `gray-300`, một câu hướng dẫn, tối đa một nút hành động (ví dụ: "Không có kênh phù hợp với bộ lọc" → nút "Bỏ bớt bộ lọc").
+- Lỗi: alert lỗi kèm câu tiếng Việt nói rõ phải làm gì.
 
-### 9.15 Biểu đồ tỷ giá (uPlot)
+### 9.15 Biểu đồ tỷ giá (SVG tự vẽ)
+Vẽ bằng `static/js/chart.js`, không dùng thư viện; tự vẽ lại khi đổi kích thước.
+
 | Thành phần | Quy định |
 |---|---|
 | Đường tỷ giá thị trường | 2px, `--c-brand` (`#1877F2`), vùng dưới đường tô `rgba(24,119,242,.08)` |
-| Đường trung bình kỳ | 1px nét đứt `gray-500`, nhãn "TB 30 ngày" |
-| Ngưỡng cảnh báo của người dùng | 1px nét đứt `--c-warning-icon` |
-| Điểm cao/thấp nhất | Chấm vuông 6px, nhãn giá trị 13px |
-| Lưới | Ngang 1px `gray-200`; không có lưới dọc |
-| Trục | Chữ 13px `gray-600`, số định dạng kiểu Việt Nam |
-| Tooltip | Theo §9.13, hiển thị ngày + tỷ giá |
-| Chọn khung thời gian | Segmented control `7 ngày · 30 ngày · 90 ngày` ở góc trên phải |
+| Đường trung bình kỳ | 1px nét đứt `gray-500`, chú thích ở dòng dưới biểu đồ |
+| Điểm mới nhất | Chấm vuông 8px `--c-brand` |
+| Cao nhất, thấp nhất, trung bình | Ghi bằng chữ ở dòng phụ trên biểu đồ |
+| Lưới | 3 đường ngang 1px `gray-200`; không có lưới dọc |
+| Trục | Chữ 13px `gray-600`, số định dạng kiểu Việt Nam; 3 nhãn ngày |
+| Chọn khung thời gian | Segmented control `7 ngày · 30 ngày · 90 ngày` ở góc trên phải, mặc định 30 ngày |
+| Chọn cặp tiền | Hàng nút `sm` phía trên biểu đồ |
+| *Chưa có* | Chạm để xem giá trị từng ngày; đường ngưỡng cảnh báo của người dùng; đứt nét ở ngày thiếu dữ liệu |
 
 ### 9.16 Header, điều hướng, chân trang
-- **Header:** nền trắng, cao 56px, viền dưới 1px `--c-border`; khi cuộn thì dính và thêm `--sh-1`. Trái: logo; phải (desktop): "So sánh · Biểu đồ · Công cụ · Cảnh báo" + nút `secondary sm` "Đăng nhập". Mobile: icon menu 44px mở bottom sheet điều hướng.
+- **Header:** nền trắng, cao 56px, viền dưới 1px `--c-border`; luôn dính ở đầu trang, có `--sh-1`. Trái: logo; phải (desktop): "So sánh · Biểu đồ · Công cụ · Ưu đãi · Kiểm tra kênh · Hướng dẫn" + nút `secondary sm` "Đăng nhập" hoặc "Tài khoản"; thêm "Quản trị" (`ghost sm`) cho người có quyền. Mobile (≤ 760px): icon menu 44px mở bảng chọn thả xuống (`<details>`, `--sh-2`).
 - **Mục đang chọn:** chữ `--c-action` + gạch chân 2px vuông.
-- **Chân trang:** nền `gray-50`, viền trên 1px, chữ 14px `gray-600`; gồm miễn trừ trách nhiệm, nguồn dữ liệu tỷ giá, link "Phương pháp tính", thông tin đồ án.
+- **Chân trang:** nền `gray-50`, viền trên 1px, chữ 14px `gray-600`; gồm miễn trừ trách nhiệm, link "Phương pháp tính" (có nguồn dữ liệu), "Kiểm tra kênh chuyển tiền" và "API".
 
 ### 9.17 Trang quản trị
 - Dùng cùng token; mật độ cao hơn: control `sm`, hàng bảng 40px, padding thẻ 12px.
-- Bố cục: thanh bên trái 240px (nền `gray-50`, mục đang chọn nền `blue-50` + chữ `blue-700`, **không bo góc**), nội dung bên phải.
-- Hành động nguy hiểm (xóa, thu hồi giấy phép) luôn mở modal xác nhận; nút `danger`.
+- Bố cục: thanh bên trái 200px (dưới 900px thì xếp ngang phía trên; nền `gray-50`, mục đang chọn nền `blue-50` + chữ `blue-700`, **không bo góc**), nội dung bên phải.
+- Hành động nguy hiểm dùng nút `danger` và được ghi vào nhật ký.
 
 ### 9.18 Phiếu so sánh (ảnh PNG 1080×1350)
-- Nền trắng, khung ngoài `--r-container` (4px), dải trên cao 120px nền `--c-action` chứa logo chữ trắng và tiêu đề "Phiếu so sánh chuyển tiền".
-- Thân phiếu: "Gửi 100.000 ¥" (h1) → **"Người nhà nhận 16.962.126 đ"** (80px/700) → bảng 4 dòng (Kênh, Phí, Tỷ giá, Dự kiến về) với đường kẻ 1px → dòng so sánh "Hơn kênh thứ 2: 20.126 đ" màu `--c-success`.
-- Chân phiếu: mã QR **vuông** 200px + dòng caption miễn trừ trách nhiệm. Chữ nhỏ nhất 28px.
+- Nền trắng, khung ngoài `--r-container` (4px), dải trên cao 150px nền `--c-action` chứa logo chữ trắng và tiêu đề "Phiếu so sánh chuyển tiền".
+- Thân phiếu: "Gửi 100.000 ¥" (40px/600) → **số tiền người nhà nhận** (88px/700) → bảng 4 dòng (Kênh, Phí, Tỷ giá, Dự kiến về) với đường kẻ 1px → dòng so sánh "Hơn kênh thứ 2: 20.126 đ" màu `--c-success`.
+- Chân phiếu: mã QR **vuông** 200px + dòng miễn trừ trách nhiệm (26px). Mọi chữ khác từ 28px trở lên.
 
 ---
 
@@ -443,14 +458,14 @@ Góc dưới (mobile: đáy màn hình, rộng 100% − 32px; desktop: góc ph�
 | Loại | Định dạng | Ví dụ |
 |---|---|---|
 | VND | Dấu chấm phân cách nghìn, khoảng trắng hẹp + "đ" | `16.962.126 đ` |
-| Ngoại tệ | Dấu chấm phân cách nghìn + ký hiệu | `100.000 ¥`, `1.500.000 ₩`, `500 US$` |
+| Ngoại tệ | Dấu chấm phân cách nghìn + ký hiệu | `100.000 ¥`, `1.500.000 ₩`, `5.000,00 CN¥` (nhân dân tệ, để không nhầm với yên) |
 | Tỷ giá | 2 chữ số thập phân, dấu phẩy | `172,00` |
 | Phần trăm | 2 chữ số thập phân, dấu phẩy | `1,50%` |
 | Số âm/chênh lệch | Dấu trừ thật `−` (U+2212) | `−20.126 đ` |
 | Ước lượng | Dấu `~` và làm tròn nghìn | `~258.000 đ` |
-| Thời gian | Giờ nước gửi + giờ VN | `21:00 JST (19:00 giờ VN)` |
-| Ngày | `Thứ Hai, 21/06` | |
-| Cập nhật | Tương đối + tuyệt đối khi chạm | `Cập nhật 12 phút trước` |
+| Thời gian trên thẻ | Giờ Việt Nam, dạng ngắn | `12:40 hôm nay`, `09:00 mai`, `09:00 T5 24/12` |
+| Thời gian đầy đủ | Giờ, thứ, ngày/tháng | `09:00 thứ Hai 21/06` |
+| Cập nhật | Tương đối | `cập nhật 12 phút trước` |
 
 **Giọng văn:** xưng "bạn"; câu ngắn; bắt đầu bằng lợi ích ("Nhận nhiều hơn 20.126 đ"); tránh thuật ngữ ("mid-market" → "tỷ giá thị trường"); không phóng đại ("rẻ nhất thế giới"); không khuyên đầu tư ("sẽ tăng").
 
@@ -459,41 +474,13 @@ Góc dưới (mobile: đáy màn hình, rộng 100% − 32px; desktop: góc ph�
 ## 11. Triển khai trong code
 
 ### 11.1 Design token
-Toàn bộ token nằm trong [design/tokens.css](design/tokens.css). Khi dựng dự án, chép file này vào `static/css/tokens.css` và import trước Tailwind.
+Toàn bộ token nằm trong [design/tokens.css](design/tokens.css). Bản dùng thật là `static/css/tokens.css`, nội dung giống hệt; sửa một bên thì sửa cả hai. Trang nạp `tokens.css` trước `app.css`.
 
-### 11.2 Cấu hình Tailwind
-
-```js
-// tailwind.config.js
-module.exports = {
-  content: ["./templates/**/*.html"],
-  theme: {
-    borderRadius: {                 // ghi đè hoàn toàn: mặc định vuông
-      none: "0", DEFAULT: "0",
-      container: "4px",
-      full: "9999px",
-    },
-    extend: {
-      colors: {
-        brand: "var(--c-brand)",
-        action: { DEFAULT: "var(--c-action)", hover: "var(--c-action-hover)", active: "var(--c-action-active)", subtle: "var(--c-action-subtle)" },
-        ink: { DEFAULT: "var(--c-text)", 2: "var(--c-text-2)", disabled: "var(--c-text-disabled)" },
-        line: { DEFAULT: "var(--c-border)", strong: "var(--c-border-strong)" },
-        surface: { DEFAULT: "var(--c-bg)", subtle: "var(--c-bg-subtle)", muted: "var(--c-bg-muted)" },
-        success: { DEFAULT: "var(--c-success)", bg: "var(--c-success-bg)" },
-        danger: { DEFAULT: "var(--c-danger)", strong: "var(--c-danger-strong)", bg: "var(--c-danger-bg)" },
-        warning: { DEFAULT: "var(--c-warning)", icon: "var(--c-warning-icon)", bg: "var(--c-warning-bg)" },
-      },
-      fontFamily: {
-        sans: ['"Be Vietnam Pro"', "system-ui", "-apple-system", '"Segoe UI"', "Roboto", "Arial", "sans-serif"],
-        mono: ['"JetBrains Mono"', "ui-monospace", "Menlo", "Consolas", "monospace"],
-      },
-      boxShadow: { 1: "var(--sh-1)", 2: "var(--sh-2)", 3: "var(--sh-3)" },
-      maxWidth: { container: "1120px" },
-    },
-  },
-};
-```
+### 11.2 Tổ chức CSS
+- Chỉ có hai file, không có bước build: `tokens.css` (giá trị) và `app.css` (component).
+- `app.css` dùng token, không viết mã màu; ngoại lệ là `#fff` cho nền trắng.
+- Breakpoint đang dùng: 760px (ẩn thanh điều hướng), 768px (padding thẻ), 900px (quản trị, phiếu), 960px (trang so sánh chia hai cột).
+- Kiểu chỉ dùng một lần (lề, khoảng cách) được viết bằng thuộc tính `style` trong template.
 
 ### 11.3 Kiểm tra tự động trong CI
 ```bash
@@ -505,9 +492,10 @@ module.exports = {
 ```
 
 ### 11.4 htmx & khả năng tiếp cận
-- Vùng kết quả: `<section id="results" aria-live="polite" aria-busy="false">`; htmx bật `aria-busy="true"` khi đang tải.
+- Vùng kết quả: `<div id="results" aria-live="polite">`; htmx tự thêm class `htmx-request` khi đang tải (§8).
+- Các form chính dùng được khi không có JavaScript: gửi GET/POST bình thường, htmx chỉ giúp không phải tải lại trang. Biểu đồ và nút chia sẻ ảnh thì cần JavaScript.
 - Mọi form có `<label for>`; lỗi liên kết bằng `aria-describedby`.
-- Thứ tự tab theo thứ tự đọc; có link "Bỏ qua tới kết quả" ở đầu trang.
+- Thứ tự tab theo thứ tự đọc; có link "Bỏ qua tới nội dung" ở đầu trang.
 - Không chỉ dùng màu để truyền tải ý nghĩa: phí ẩn luôn có icon + chữ; trạng thái chọn luôn có icon ✓.
 
 ---
@@ -516,7 +504,7 @@ module.exports = {
 
 | ✅ Nên | ❌ Không nên |
 |---|---|
-| Button, ô nhập, tag góc vuông | Bo tròn button kiểu viên thuốc (`rounded-full`) |
+| Button, ô nhập, tag góc vuông | Bo tròn button kiểu viên thuốc |
 | Một nút `primary` nổi bật mỗi vùng | Nhiều nút xanh đậm cạnh nhau |
 | Số tiền to, đậm, `tabular-nums` | Số tiền nhỏ hơn nhãn của nó |
 | Phân vùng bằng đường kẻ 1px và nền `gray-50` | Đổ bóng đậm cho mọi thẻ |
@@ -528,6 +516,8 @@ module.exports = {
 ---
 
 ## 13. Checklist duyệt giao diện (dùng khi review pull request)
+
+Hai mục cuối (in-app browser và Lighthouse) **chưa được kiểm tra** ở bản `v0.5.0`.
 
 - [ ] Chỉ dùng token, không có mã màu hex trong template.
 - [ ] Button, ô nhập, chip, badge, bảng, alert, thẻ kết quả **góc vuông**; chỉ modal/bottom sheet/phiếu PNG dùng 4px; chỉ radio/avatar/spinner dùng tròn.

@@ -2,7 +2,7 @@
    Wischeck design tokens — v1.0
    Quy chuẩn: docs/05-quy-chuan-thiet-ke-frontend.md
    Nền trắng · xanh dương kiểu Facebook · góc vuông cho control
-   Khi dựng dự án: chép vào static/css/tokens.css, import trước Tailwind.
+   Bản dùng thật: static/css/tokens.css, nạp trước app.css. Giữ hai file giống hệt nhau.
    ========================================================================== */
 
 :root {

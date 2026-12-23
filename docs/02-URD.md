@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 (đồ án tốt nghiệp) |
-| Ngày | 18/12/2026 |
+| Phiên bản | 1.2 (đồ án hết môn) |
+| Ngày | 23/12/2026, đối chiếu với bản `v0.5.0` |
 | Tài liệu liên quan | [01-ke-hoach-phat-trien.md](01-ke-hoach-phat-trien.md) · [03-SRS.md](03-SRS.md) · [04-API.md](04-API.md) |
 | Quy ước | Tiêu chí nghiệm thu viết theo dạng **"Khi … thì …"**. Mã BR-xx tham chiếu [SRS §5](03-SRS.md#5-quy-tắc-nghiệp-vụ-business-rules) |
 
@@ -15,7 +15,7 @@
 URD mô tả **người dùng cần gì và vì sao**, dưới góc nhìn nghiệp vụ. Tài liệu là đầu vào cho SRS (đặc tả kỹ thuật), thiết kế UX và bộ testcase.
 
 ### 1.2 Phạm vi
-Tài liệu thuộc **đồ án tốt nghiệp** Wischeck: một web app (trang người dùng + trang quản trị), gửi thông báo qua Telegram và Email. Gồm 19 tính năng (F01–F21; F17, F19 đã loại vì không phù hợp với web).
+Tài liệu thuộc **đồ án hết môn** Wischeck: một web app (trang người dùng + trang quản trị), gửi thông báo qua Telegram và Email. Gồm 19 tính năng (F01–F21; F17, F19 đã loại vì không phù hợp với web). Hành lang đang chạy: Nhật Bản, Hàn Quốc, Trung Quốc → Việt Nam (JPY, KRW, CNY → VND).
 
 Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch §4.2](01-ke-hoach-phat-trien.md#42-danh-mục-tính-năng-theo-mức-ưu-tiên)):
 - **P1 — Lõi** (tuần 1–8) và **P2 — Mở rộng** (tuần 9–12): bắt buộc làm.
@@ -32,6 +32,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 | Nhà cung cấp (Provider) | Công ty/ngân hàng cung cấp dịch vụ chuyển tiền quốc tế |
 | Sản phẩm (Product) | Một tổ hợp cụ thể của nhà cung cấp: hành lang + phương thức nộp + phương thức nhận |
 | Hành lang (Corridor) | Cặp nước/tiền tệ gửi → nhận, ví dụ JPY→VND |
+| Mốc ngân hàng | Số VND nếu đổi theo tỷ giá mua chuyển khoản của Vietcombank; chỉ để đối chiếu, không phải một kênh trong bảng xếp hạng |
 | Click-out | Người dùng bấm từ Wischeck sang trang/app của nhà cung cấp |
 | ETA | Thời điểm tiền dự kiến về tài khoản người nhận |
 
@@ -65,7 +66,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 - *Nỗi đau:* bị app yêu cầu chứng minh nguồn tiền, tiền bị treo 1 tuần.
 
 **P-03 — Minh, 24 tuổi, lao động nhà máy tại Đài Trung (Đài Loan)**
-- Mới sang được 2 tháng, chưa có thẻ ARC chính thức, bị người quen giới thiệu "chuyển tay" tỷ giá cao.
+- Mới sang được 2 tháng, chưa có thẻ ARC chính thức, bị người quen giới thiệu "chuyển tay" tỷ giá cao. Tuyến Đài Loan thuộc HPT; hiện Minh dùng được trang kiểm tra kênh và hướng dẫn.
 - *Nỗi đau:* không biết kênh nào hợp pháp, sợ bị lừa.
 
 **P-04 — Cô Hoa, 55 tuổi, mẹ của Tuấn, ở Nghệ An (người nhận)**
@@ -73,7 +74,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 - *Nỗi đau:* cuối tuần không thấy tiền về, gọi hỏi con nhiều lần.
 
 **P-05 — Quản trị dữ liệu (một thành viên nhóm đóng vai)**
-- Cập nhật biểu phí, tỷ giá, giấy phép từ máy tính phí công khai; xử lý báo sai giá.
+- Theo dõi dữ liệu thu thập tự động, duyệt tỷ giá bị giữ lại, cập nhật giấy phép và ưu đãi; xử lý báo sai giá.
 
 ---
 
@@ -91,7 +92,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 | UC-08 | Quản lý nhà cung cấp, sản phẩm, biểu phí, giấy phép | A4 | ADM | P1 |
 | UC-09 | Xem nhãn "Gửi ngay hay chờ thêm" | A1, A2 | F04 | P2 |
 | UC-10 | Đăng ký/đăng nhập | A1 | AUTH | P2 |
-| UC-11 | Liên kết kênh nhận thông báo (Zalo/LINE/Telegram/Messenger/Email) | A2 | NTF | P2 |
+| UC-11 | Liên kết kênh nhận thông báo (Telegram, Email; Zalo/LINE/Messenger là HPT) | A2 | NTF | P2 |
 | UC-12 | Tạo/sửa/xóa cảnh báo tỷ giá | A2 | F05 | P2 |
 | UC-13 | Xem và dùng ưu đãi | A1, A2 | F06 | P3 |
 | UC-14 | Đặt nhắc gửi định kỳ & xem gợi ý ngày gửi | A2 | F07 | P3 |
@@ -112,6 +113,33 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 | ~~UC-29~~ | ~~Tìm điểm nạp/rút tiền mặt gần đây~~ — đã loại (không phù hợp web) | — | F19 | — |
 | UC-30 | Đối tác dùng cổng đối tác trên web | A7 | DATA, F08 | HPT |
 
+### 3.1 Tình trạng và tiêu chí chưa đạt
+
+Đối chiếu với bản `v0.5.0` (23/12/2026). Các tiêu chí nghiệm thu ở §4 và §5 giữ nguyên làm mục tiêu; bảng dưới ghi những điểm bản hiện tại **chưa đạt** hoặc làm khác.
+
+| Use case | Tình trạng | Chưa đạt hoặc làm khác |
+|---|---|---|
+| UC-01 | Đang chạy | Vượt hạn mức chỉ ghi "Vượt hạn mức tối đa mỗi lần", chưa ghi con số và chưa gợi ý chia luồng. Không có vị trí tài trợ nên AC-01.4 không phát sinh |
+| UC-02 | Một phần | Chi tiết phí nằm ngay trên thẻ (tổng chi phí, phí, tỷ giá, thanh tỷ lệ), không có nút "Chi tiết" riêng. Hạn mức xem ở trang hồ sơ; chưa hiện giờ chốt |
+| UC-03 | Đang chạy | AC-03.4: chưa nhớ bộ lọc cho lần sau; tham số vẫn nằm trong URL. AC-03.3: chưa có lịch lễ Hàn Quốc, Trung Quốc và Tết Nguyên đán |
+| UC-04 | Một phần | Mặc định 30 ngày, một điểm mỗi ngày. Chưa chạm để xem từng ngày, chưa có lớp "kênh tốt nhất". AC-04.2: ngày thiếu dữ liệu bị nối thẳng, chưa đứt đoạn |
+| UC-05 | Đang chạy | AC-05.2: cảnh báo và nhắc nhở chưa có ghi chú khi giấy phép bị thu hồi. Chưa liệt kê giấy tờ eKYC và ưu đãi trên hồ sơ |
+| UC-06 | Đang chạy | Chưa có nhắc nhanh trước khi chuyển trang; lời nhắc nằm ở cuối danh sách kết quả |
+| UC-07 | Đang chạy | Chưa đính kèm ảnh. Đủ 3 báo cáo thì gắn nhãn "Đang kiểm tra lại"; chưa có mức ưu tiên cho báo cáo |
+| UC-08 | Đang chạy | AC-08.1: biểu phí mới có hiệu lực ngay khi lưu, chưa chọn được ngày; nhật ký lưu người sửa và giá trị sau, chưa lưu giá trị trước |
+| UC-09, 15, 24 | Đang chạy | — |
+| UC-10 | Đã viết, chưa mở cho người dùng | Chưa cấu hình SMTP và Google OAuth trên web thật. AC-10.1 chưa có. AC-10.2: xóa ngay, không gửi thư xác nhận |
+| UC-11, 12 | Đã viết, chưa mở cho người dùng | Chưa cấu hình bot Telegram. AC-11.2: chưa tự phát hiện bot bị chặn, chưa có kênh dự phòng. AC-12.4: "TẮT" tạm dừng mọi cảnh báo, không phải từng cái. Cảnh báo theo thực nhận chưa chọn được kênh cụ thể |
+| UC-13 | Đang chạy | — |
+| UC-14, 25, 26 | Đã viết, chưa mở cho người dùng | Cần đăng nhập (UC-10) |
+| UC-16 | Đang chạy | AC-16.1: dòng miễn trừ trên ảnh nhỏ hơn mức 28px (26px); thời gian tạo ảnh chưa được đo chính thức |
+| UC-17 | Đang chạy | Hệ số mặc định theo thông lệ ở Nhật cho mọi tuyến (sửa được), chưa có nguồn tham chiếu |
+| UC-20 | Mức cơ bản | Có 2 bài, chưa có ảnh minh họa đúng/sai |
+| UC-22 | Mức cơ bản | Chỉ đối chiếu danh sách cấp phép (mức 🟢 và 🟡). Chưa có cảnh báo 🔴 và chưa nhận báo cáo kênh đáng ngờ |
+| UC-18, 19, 21, 23, 27, 30 | Không làm | HPT |
+
+Yêu cầu chung §6: UX-05 mới hiện giờ Việt Nam; UX-06 và bộ câu hỏi SUS chưa được kiểm thử với người dùng.
+
 ---
 
 ## 4. Đặc tả use case chi tiết — Giai đoạn 1 (MVP)
@@ -127,11 +155,11 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 | Hậu điều kiện | Danh sách kết quả được hiển thị; lượt so sánh được ghi nhận ẩn danh để thống kê |
 
 **Luồng chính**
-1. Hệ thống tự chọn hành lang theo quốc gia của người dùng (từ IP hoặc lần chọn trước). Người dùng có thể đổi.
+1. Người dùng chọn hành lang (mặc định Nhật Bản). Hệ thống không đoán quốc gia từ IP.
 2. Người dùng chọn chế độ **"Tôi gửi"** (nhập số ngoại tệ) hoặc **"Nhà tôi nhận"** (nhập số VND mong muốn), rồi nhập số tiền, ví dụ 100.000 JPY.
 3. Hệ thống trả kết quả trong ≤ 1 giây, gồm:
    - Tỷ giá thị trường hiện tại kèm nguồn và giờ cập nhật.
-   - Số VND tối đa có thể nhận theo tỷ giá thị trường (mốc chuẩn, chưa có phí).
+   - Số VND tối đa có thể nhận theo tỷ giá thị trường (mốc chuẩn, chưa có phí) và số VND nếu đổi qua ngân hàng (Vietcombank).
    - Danh sách kênh **xếp theo thực nhận giảm dần**. Mỗi dòng hiển thị: logo, tên, nhãn giấy phép, **số VND thực nhận**, **tổng chi phí thực (VND)** = phí niêm yết + phí ẩn, tốc độ/ETA, phương thức nộp/nhận, ưu đãi (nếu có) và nút "Gửi với …".
    - Dòng đầu gắn nhãn "Nhận nhiều nhất". Mỗi dòng sau hiển thị "−X đ so với #1". Ở chế độ "Nhà tôi nhận", số lớn nhất trên thẻ là số ngoại tệ phải trả (đã gồm phí), nhãn dòng đầu là "Trả ít nhất", dòng sau hiển thị "Trả thêm X so với #1".
 4. Người dùng có thể bật/tắt **"Áp dụng ưu đãi người mới"**. Khi bật, hệ thống tính lại theo ưu đãi phù hợp và ghi rõ "Chỉ áp dụng lần đầu".
@@ -145,6 +173,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 - E1. Số tiền không hợp lệ (≤ 0, quá lớn, ký tự lạ): báo lỗi ngay tại ô nhập, không gọi tính toán.
 - E2. Không có tỷ giá thị trường còn hiệu lực: hiển thị kết quả theo số tiền thực nhận nhưng ẩn phần "phí ẩn", kèm thông báo "Tạm thời chưa có tỷ giá tham chiếu".
 - E3. Không có kênh nào khớp bộ lọc: hiển thị "Không có kênh phù hợp" và gợi ý bỏ bớt bộ lọc.
+- E4. Kênh có điều kiện riêng (ví dụ Wise tuyến Trung Quốc chỉ cho người không phải công dân Trung Quốc đại lục): hiển thị "Điều kiện: …" ngay trên thẻ.
 
 **Quy tắc nghiệp vụ:** BR-01, BR-02, BR-03, BR-04, BR-05, BR-06, BR-07.
 
@@ -155,8 +184,9 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 - AC-01.4: Khi một kênh có vị trí tài trợ thì vị trí xếp hạng của kênh đó vẫn giống hệt khi không tài trợ, và thẻ tài trợ (nếu có) có nhãn "Tài trợ".
 - AC-01.5: Khi người dùng bật "Áp dụng ưu đãi người mới" thì chỉ những kênh có ưu đãi còn hạn mới thay đổi kết quả, và có ghi chú điều kiện ưu đãi.
 - AC-01.6: Khi người dùng chia sẻ URL trang kết quả thì người mở link thấy cùng tham số (hành lang, số tiền, bộ lọc), với dữ liệu tại thời điểm mở.
+- AC-01.7: Khi hệ thống chưa thu thập được giá hợp lệ của hãng nào cho một hành lang thì trang nói rõ điều đó và vẫn hiện tỷ giá thị trường, không hiện số liệu mẫu.
 
-**Ví dụ minh họa** (tỷ giá thị trường giả định 1 JPY = 172,00 VND, gửi 100.000 JPY, mốc chuẩn 17.200.000đ):
+**Ví dụ minh họa** bằng số liệu giả định (tỷ giá thị trường giả định 1 JPY = 172,00 VND, gửi 100.000 JPY, mốc chuẩn 17.200.000đ):
 
 | Hạng | Kênh | Phí niêm yết | Tỷ giá áp dụng | Thực nhận | Phí niêm yết quy VND | Phí ẩn tỷ giá | Tổng chi phí thực |
 |---|---|---|---|---|---|---|---|
@@ -195,13 +225,15 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
    - **Nhận tiền:** Tài khoản ngân hàng VN · Ví MoMo · Ví ZaloPay · Ví khác · Tiền mặt tại quầy · Giao tiền tận nhà.
    - **Tốc độ:** Tức thì (≤ 15 phút) · Trong ngày · 1–3 ngày làm việc.
 2. Hệ thống lọc ngay, giữ nguyên thứ tự theo thực nhận và hiển thị số kênh bị ẩn ("Đã ẩn 4 kênh không phù hợp").
-3. Mỗi kênh hiển thị **ETA cụ thể theo thời điểm hiện tại**, ví dụ *"Gửi bây giờ (thứ Bảy 21:00 JST) → dự kiến về sáng thứ Hai"*.
+3. Phương thức chưa có hãng nào cung cấp trên hành lang đang chọn thì ô lọc bị **khóa** (xám, không bấm được), để người dùng không lọc ra danh sách rỗng.
+4. Mỗi kênh hiển thị **ETA cụ thể theo thời điểm hiện tại**, ví dụ *"Gửi bây giờ (thứ Bảy 21:00 JST) → dự kiến về sáng thứ Hai"*.
 
 **AC**
 - AC-03.1: Khi chọn "Nhận qua MoMo" thì chỉ hiển thị các sản phẩm có phương thức chi trả MoMo.
 - AC-03.2: Khi chọn nhiều giá trị trong cùng một nhóm thì hệ thống áp dụng logic HOẶC trong nhóm và VÀ giữa các nhóm.
 - AC-03.3: Khi thời điểm hiện tại sau giờ chốt của kênh hoặc rơi vào ngày nghỉ (ở nước gửi hoặc ở VN) thì ETA tính sang ngày làm việc kế tiếp, và nhãn tốc độ hiển thị thêm cảnh báo "Cuối tuần/ngày lễ — chậm hơn bình thường".
 - AC-03.4: Khi người dùng quay lại trang thì bộ lọc lần trước được giữ (lưu cục bộ trên thiết bị).
+- AC-03.5: Khi người dùng đổi hành lang thì các ô lọc được khóa/mở lại theo những hãng có trên hành lang mới; ô đang được chọn thì không bị khóa, để người dùng bỏ chọn được.
 
 ---
 
@@ -209,7 +241,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 
 **Luồng chính**
 1. Người dùng mở tab "Biểu đồ" của hành lang.
-2. Hệ thống hiển thị đường tỷ giá thị trường theo khung **7 ngày** (mặc định) hoặc **30 ngày** (từ P2 có thêm 90 ngày), kèm:
+2. Hệ thống hiển thị đường tỷ giá thị trường theo khung **7 ngày**, **30 ngày** (mặc định) hoặc **90 ngày**, kèm:
    - Đường trung bình của khung thời gian.
    - Giá trị cao nhất và thấp nhất trong khung.
    - Câu so sánh: *"Hôm nay 172,00 — cao hơn trung bình 30 ngày 0,8%"*.
@@ -225,7 +257,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 
 ### UC-05 — Xem hồ sơ nhà cung cấp & giấy phép
 
-**Luồng chính:** trang hồ sơ gồm **cách nộp tiền mặt** (danh sách chuỗi cửa hàng tiện lợi/ATM hỗ trợ, khung giờ miễn phí phí ATM, dạng văn bản, thay cho tính năng bản đồ F19 đã loại), logo, tên pháp nhân, **nhãn "Có giấy phép"** (cơ quan cấp, số đăng ký, ngày kiểm tra gần nhất, đường dẫn tra cứu chính thức), các sản phẩm theo hành lang, hạn mức, phương thức nộp/nhận, hỗ trợ tiếng Việt (kênh, giờ), giấy tờ eKYC cần (từ P3 dẫn tới F09), điểm đánh giá (từ P3), ưu đãi hiện hành (từ P2).
+**Luồng chính:** trang hồ sơ gồm **cách nộp tiền mặt** (danh sách chuỗi cửa hàng tiện lợi/ATM hỗ trợ, khung giờ miễn phí phí ATM, dạng văn bản, thay cho tính năng bản đồ F19 đã loại), logo, tên pháp nhân, **nhãn "Có giấy phép"** (cơ quan cấp, số đăng ký, ngày kiểm tra gần nhất, đường dẫn tra cứu chính thức), các sản phẩm theo hành lang, hạn mức, phương thức nộp/nhận, hỗ trợ tiếng Việt (kênh, giờ), giấy tờ eKYC cần (dẫn tới F09), ưu đãi hiện hành, điểm đánh giá (HPT).
 
 **AC**
 - AC-05.1: Khi một nhà cung cấp chưa có giấy phép được kiểm chứng thì nhà cung cấp đó không xuất hiện trong kết quả so sánh và không có trang hồ sơ công khai (BR-02).
@@ -244,7 +276,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 - **AC-07.1:** Khi có ≥ 3 báo cáo cho cùng một sản phẩm trong 1 giờ thì hệ thống tự gắn nhãn "Đang kiểm tra lại" và tạo ticket ưu tiên cao cho Data Ops.
 
 ### UC-08 — Quản lý dữ liệu nhà cung cấp (Admin)
-- Data Ops tạo/sửa nhà cung cấp, sản phẩm, biểu phí theo bậc, hạn mức, giờ chốt, giấy phép, link website; nhập tỷ giá thủ công; xem trạng thái job thu thập; xử lý ticket báo sai giá.
+- Data Ops tạo/sửa nhà cung cấp, sản phẩm, biểu phí theo bậc, hạn mức, giờ chốt, giấy phép, link website; nhập tỷ giá thủ công; duyệt tỷ giá bị giữ lại; xem độ tươi dữ liệu từng kênh; xử lý báo sai giá.
 - **AC-08.1:** Khi lưu biểu phí mới thì bắt buộc nhập ngày hiệu lực, và hệ thống giữ lịch sử phiên bản (ai sửa, lúc nào, giá trị trước/sau).
 - **AC-08.2:** Khi tỷ giá nhập tay lệch hơn 5% so với tỷ giá thị trường thì yêu cầu người thứ hai duyệt (maker–checker).
 
@@ -289,10 +321,12 @@ Mỗi tính năng được mô tả bằng user story và tiêu chí nghiệm th
 - AC-12.4: Khi người dùng trả lời "TẮT" trong chat (hoặc bấm nút trong tin) thì cảnh báo đó tạm dừng.
 
 ### F06 — Tổng hợp ưu đãi (UC-13) · **P3**
+- Ưu đãi đến từ hai nguồn: quản trị viên nhập tay, hoặc hệ thống tự đọc trên trang của hãng khi lấy tỷ giá (hiện có Cross, tuyến Hàn Quốc).
 - Danh sách ưu đãi theo hành lang và nhà cung cấp: miễn phí lần đầu, cộng thêm tỷ giá, hoàn tiền, giới thiệu bạn bè. Mỗi ưu đãi có điều kiện, ngày hết hạn, mã (nếu có), nút sao chép, nguồn.
 - Bộ lọc "Dành cho người mới" và "Mọi người dùng".
 - AC-13.1: Khi ưu đãi hết hạn thì tự ẩn và không được áp dụng trong F01.
 - AC-13.2: Khi người dùng báo "Mã không dùng được" ≥ 3 lần trong 24 giờ thì ưu đãi được gắn nhãn "Đang xác minh".
+- AC-13.3: Khi hãng gỡ ưu đãi khỏi trang của họ thì ưu đãi tự đọc ngừng áp dụng ở lượt thu thập kế tiếp. Ưu đãi quản trị viên đã tắt thì hệ thống không tự bật lại.
 
 ### F07 — Nhắc gửi định kỳ & gợi ý ngày gửi (UC-14) · **P3**
 > *Tôi nhận lương ngày 25, nhắc tôi gửi 100.000 yên mỗi tháng và cho tôi biết hôm nay có lời hơn hôm qua không.*
@@ -394,7 +428,7 @@ Mỗi tính năng được mô tả bằng user story và tiêu chí nghiệm th
 ---
 
 ## 7. Giả định & phụ thuộc
-1. Thu thập được dữ liệu phí/tỷ giá của 5–8 nhà cung cấp JPY→VND từ máy tính phí công khai (nhập tay).
+1. Có đủ hãng công bố phí và tỷ giá trên trang công khai mà điều khoản cho phép đọc tự động. Hiện có 3 hãng tuyến Nhật, 2 hãng tuyến Hàn, 1 hãng tuyến Trung Quốc; nhiều hãng khác bị loại vì điều khoản hoặc chặn bot ([README](../README.md#nguồn-dữ-liệu)).
 2. Có nguồn tỷ giá thị trường miễn phí bao gồm VND (cập nhật ít nhất hằng ngày).
 3. Telegram Bot và dịch vụ email free tier đủ cho quy mô thử nghiệm.
 4. Các nội dung hướng dẫn (F09) chỉ mang tính tham khảo; các tính năng cần chuyên gia duyệt (thuế, hồ sơ) thuộc HPT.
