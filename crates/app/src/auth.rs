@@ -211,12 +211,11 @@ fn time_days(d: i64) -> time::Duration {
 
 /// Id của người dùng nếu email này là nhân sự vận hành (DATA_OPS hoặc ADMIN).
 async fn staff_id(st: &AppState, email: &str) -> Result<Option<Uuid>, AppError> {
-    let row: Option<(Uuid,)> = sqlx::query_as(
-        "select id from users where email = $1 and role in ('ADMIN', 'DATA_OPS')",
-    )
-    .bind(email)
-    .fetch_optional(&st.pool)
-    .await?;
+    let row: Option<(Uuid,)> =
+        sqlx::query_as("select id from users where email = $1 and role in ('ADMIN', 'DATA_OPS')")
+            .bind(email)
+            .fetch_optional(&st.pool)
+            .await?;
     Ok(row.map(|(id,)| id))
 }
 
