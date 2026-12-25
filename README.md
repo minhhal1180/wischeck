@@ -2,7 +2,7 @@
 
 **Đồ án hết môn:** web app so sánh chi phí chuyển tiền kiều hối cho người lao động Việt Nam ở nước ngoài. Wischeck xếp hạng các kênh chuyển tiền được cấp phép theo **số VND người nhà thực nhận**, và bóc tách **phí ẩn qua tỷ giá** thành con số cụ thể.
 
-**Bản đang chạy:** https://wischeck.tech (phiên bản `v0.5.1`, 23/12/2026)
+**Bản đang chạy:** https://wischeck.tech (phiên bản `v0.6.0`, 25/12/2026)
 
 - **Hình thái:** 1 web app (responsive, mobile-first), không app native, không API công khai cho bên thứ ba.
 - **Stack:** Rust (axum · sqlx · tokio · Askama + htmx) · PostgreSQL · biểu đồ SVG tự viết. Một binary, một CSDL.
@@ -11,12 +11,12 @@
 
 ## Tình trạng
 
-| Nhóm | Trạng thái tại `v0.5.1` |
+| Nhóm | Trạng thái tại `v0.6.0` |
 |---|---|
 | P1: so sánh, bộ lọc, ETA, biểu đồ, giấy phép, quản trị | Đang chạy trên web thật |
 | P2: xu hướng, gộp/lẻ, chia luồng, quy đổi lương, phiếu PNG | Đang chạy trên web thật |
-| P2: đăng nhập, cảnh báo Telegram/Email | Đã viết và có test. **Người dùng thường chưa dùng được trên web thật** vì chưa cấu hình SMTP, Google OAuth và bot Telegram |
-| P3: ưu đãi, nhắc gửi, link người nhận, kiểm tra giấy phép, hướng dẫn, tuyến Hàn và Trung Quốc | Đã có. Nhắc gửi và link người nhận cần đăng nhập nên chờ mục trên |
+| P2: đăng nhập thành viên, cảnh báo Telegram/Email | **Đã gỡ khỏi web từ `v0.6.0`.** Mọi tính năng còn lại dùng được không cần tài khoản. Code và test vẫn giữ, bật lại bằng `ACCOUNTS_ENABLED=true` |
+| P3: ưu đãi, kiểm tra giấy phép, hướng dẫn, tuyến Hàn và Trung Quốc | Đang chạy trên web thật. Nhắc gửi và link người nhận đã gỡ cùng phần tài khoản |
 | Đánh giá: độ chính xác, tải, SUS | Chưa làm |
 
 Chi tiết từng yêu cầu: [SRS §4](docs/03-SRS.md#4-yêu-cầu-chức-năng). Việc còn lại khi triển khai: [Kế hoạch triển khai §6](docs/06-ke-hoach-trien-khai.md#6-việc-còn-lại).
@@ -104,7 +104,7 @@ cargo test --workspace          # test thuần + test tích hợp HTTP (cần DA
 | `wischeck make-admin <email> [ADMIN\|DATA_OPS]` | Cấp quyền quản trị cho email này |
 
 - Biến môi trường: xem [.env.example](.env.example). Chạy sau HTTPS thì đặt `COOKIE_SECURE=true`, `TRUST_PROXY=true` và chỉ lắng nghe `127.0.0.1`.
-- Chưa cấu hình SMTP thì mã OTP đăng nhập nằm trong log máy chủ.
+- Quản trị viên vào bằng `/admin`; chỉ email đã cấp quyền bằng `make-admin` mới đăng nhập được. Chưa cấu hình SMTP thì mã OTP nằm trong log máy chủ.
 - `DEMO_MODE=true` dùng để trình diễn khi không có mạng: thêm Demo A–D và nút "Chạy kịch bản demo" trong `/admin`.
 - `docker compose up --build` dựng cả app và PostgreSQL ở chế độ demo (chưa build thử lần nào).
 
@@ -115,7 +115,7 @@ cargo test --workspace          # test thuần + test tích hợp HTTP (cần DA
 | So sánh | `/` · `/so-sanh` · `/nha-cung-cap/{slug}` · `/bieu-do/{JPY-VND, KRW-VND, CNY-VND}` · `/phuong-phap` · `/bao-sai-gia` |
 | Công cụ | `/cong-cu` · `/cong-cu/gop-don` · `/cong-cu/chia-luong` · `/cong-cu/quy-doi-luong` · `/c/{id}/phieu` (ảnh PNG gửi người nhà) |
 | Nội dung | `/uu-dai` · `/kiem-tra` · `/huong-dan` |
-| Tài khoản | `/dang-nhap` · `/tai-khoan` · `/tai-khoan/canh-bao` · `/tai-khoan/nhac-nho` · `/tai-khoan/nguoi-nhan` · `/r/{token}` (trang cho người nhận) |
+| Tài khoản *(tắt mặc định, cần `ACCOUNTS_ENABLED=true`)* | `/dang-nhap` · `/tai-khoan` · `/tai-khoan/canh-bao` · `/tai-khoan/nhac-nho` · `/tai-khoan/nguoi-nhan` · `/r/{token}` (trang cho người nhận) |
 | Quản trị | `/admin`: nhà cung cấp, giấy phép, sản phẩm, biểu phí, tỷ giá (maker–checker), ưu đãi, ngày lễ, báo sai giá, hướng dẫn, danh sách cấp phép, người dùng, nhật ký |
 
 API JSON nằm dưới `/api/v1`: xem [docs/04-API.md](docs/04-API.md).

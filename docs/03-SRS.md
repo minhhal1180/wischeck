@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.2 (đồ án hết môn) |
-| Ngày | 23/12/2026, đối chiếu với bản `v0.5.1` |
+| Ngày | 25/12/2026, đối chiếu với bản `v0.6.0` |
 | Chuẩn tham chiếu | Cấu trúc theo ISO/IEC/IEEE 29148 (kế thừa IEEE 830) |
 | Nền tảng | Rust (axum, sqlx, tokio, Askama + htmx), PostgreSQL ≥ 14 — 1 binary, 1 CSDL |
 | Tài liệu liên quan | [01-ke-hoach-phat-trien.md](01-ke-hoach-phat-trien.md) · [02-URD.md](02-URD.md) · [04-API.md](04-API.md) · [openapi.yaml](openapi.yaml) |
@@ -47,7 +47,7 @@ Các thuật ngữ khác xem [URD §1.3](02-URD.md#13-thuật-ngữ).
 - `NFR-<số>`: yêu cầu phi chức năng.
 - `BR-<số>`: quy tắc nghiệp vụ.
 - Mức ưu tiên: **M** = bắt buộc, **S** = nên có, **C** = có thì tốt (theo MoSCoW).
-- Cột **TT** (tình trạng tại `v0.5.1`): **✓** đã làm · **◐** làm một phần, phần thiếu ghi ngay trong dòng · **✗** chưa làm. Các nhóm HPT không có cột này vì nằm ngoài phạm vi đồ án.
+- Cột **TT** (tình trạng tại `v0.6.0`): **✓** đã làm · **◐** làm một phần, phần thiếu ghi ngay trong dòng · **✗** chưa làm. Các nhóm HPT không có cột này vì nằm ngoài phạm vi đồ án.
 
 ---
 
@@ -338,7 +338,7 @@ Hệ số mặc định trên trang web: tăng ca 1,25; làm đêm 1,5; ngày ng
 | FR-ING-007 | **Chế độ mô phỏng**: 4 nhà cung cấp mẫu Demo A–D và nút "Chạy kịch bản demo" đẩy tỷ giá vượt ngưỡng cảnh báo; chỉ bật khi `DEMO_MODE=true`, dữ liệu gắn `source = SIMULATED`. Tắt `DEMO_MODE` thì nhà cung cấp mẫu bị ẩn | M | ✓ |
 | FR-ING-008 | Biểu phí đọc được chỉ tạo phiên bản mới khi khác phiên bản hiện hành; tỷ giá giữ giờ cập nhật gốc của hãng nếu trang có ghi | M | ✓ |
 
-**Nguồn đang dùng tại `v0.5.1`** (đường dẫn cụ thể: [README](../README.md#nguồn-dữ-liệu)):
+**Nguồn đang dùng tại `v0.6.0`** (đường dẫn cụ thể: [README](../README.md#nguồn-dữ-liệu)):
 
 | Hành lang | Hãng | Dạng dữ liệu | Số sản phẩm (cách nộp × cách nhận) |
 |---|---|---|---|
@@ -362,6 +362,8 @@ Hệ số mặc định trên trang web: tăng ca 1,25; làm đêm 1,5; ngày ng
 
 ### 4.7 AUTH — Tài khoản · P2
 
+> **Tắt mặc định từ `v0.6.0`.** Biến `ACCOUNTS_ENABLED` (mặc định `false`) điều khiển AUTH, NTF, ALR, RMD và RCV. Khi tắt: không có nút đăng nhập; `/tai-khoan/*`, `/r/*`, webhook Telegram và `/dang-nhap` trả 404; các việc nền xét cảnh báo và nhắc gửi không chạy. Riêng quản trị viên vẫn đăng nhập được qua `/admin` (FR-AUTH-006). Cột TT ở các nhóm này cho biết code đã làm tới đâu, không phải tính năng đang mở.
+
 | Mã | Yêu cầu | Ưu tiên | TT |
 |---|---|---|---|
 | FR-AUTH-001 | Đăng nhập Google (OAuth2/OIDC + PKCE) hoặc OTP email (6 số, hết hạn sau 10 phút, tối đa 5 lần nhập sai, tối đa 5 mã/giờ/email). Facebook/Zalo/LINE/Apple: HPT | M | ✓ |
@@ -369,6 +371,7 @@ Hệ số mặc định trên trang web: tăng ca 1,25; làm đêm 1,5; ngày ng
 | FR-AUTH-003 | Mọi form thay đổi dữ liệu phải kèm trường ẩn `csrf` khớp với cookie `wc_csrf` (double-submit). API JSON công khai không dùng phiên nên không cần | M | ✓ |
 | FR-AUTH-004 | Google và OTP có cùng email thì dùng chung một tài khoản | S | ✓ |
 | FR-AUTH-005 | Xóa tài khoản: gõ lại email để xác nhận, xóa hẳn ngay cùng cảnh báo, nhắc nhở, kênh và link; xuất dữ liệu cá nhân (JSON) theo yêu cầu | M | ✓ |
+| FR-AUTH-006 | Khi `ACCOUNTS_ENABLED=false`, chỉ email đã có vai trò `DATA_OPS` hoặc `ADMIN` mới đăng nhập được (cả OTP và Google); email khác không được tạo mã hay tài khoản, và trang xin mã trả lời giống nhau cho mọi email | M | ✓ |
 
 ### 4.8 NTF — Thông báo đa kênh · P2
 
@@ -638,7 +641,7 @@ Xem [04-API.md](04-API.md) và [openapi.yaml](openapi.yaml). Các đường dẫ
 
 ## 8. Yêu cầu phi chức năng
 
-Mục tiêu đặt theo quy mô đồ án (1 máy chủ nhỏ, vài chục người dùng thử nghiệm). Cột "Tình trạng" ghi tại `v0.5.1`; **chưa đo** nghĩa là chưa có số liệu, không phải đã đạt.
+Mục tiêu đặt theo quy mô đồ án (1 máy chủ nhỏ, vài chục người dùng thử nghiệm). Cột "Tình trạng" ghi tại `v0.6.0`; **chưa đo** nghĩa là chưa có số liệu, không phải đã đạt.
 
 | Mã | Nhóm | Yêu cầu | Cách đo | Tình trạng |
 |---|---|---|---|---|
@@ -725,7 +728,7 @@ Cột "Trang web" và "API JSON" ghi những gì **đang chạy**. "—" nghĩa 
 | F18 | P3 | UC-22 | FR-SCM-001…005 | 15 | `/kiem-tra`, `/admin/licensed` | — |
 | F20 | P2 | UC-17 | FR-TOOL-003 | — | `/cong-cu/quy-doi-luong` | `POST /tools/salary-convert` |
 | F21 | HPT | UC-23 | FR-CMY-001…003 | 22 | — | — |
-| AUTH | P2 | UC-10 | FR-AUTH-001…005 | — | `/dang-nhap`, `/tai-khoan` | — |
+| AUTH | P2 | UC-10 | FR-AUTH-001…006 | — | `/dang-nhap`, `/tai-khoan` | — |
 | NTF | P2 | UC-11 | FR-NTF-001…006 | — | `/tai-khoan` | `POST /webhooks/telegram` |
 | DATA | P1 | UC-08 | FR-ING-001…008 | 06, 19 | `/admin` | — (job nền) |
 | Cổng đối tác | HPT | UC-30 | FR-PTL-001…005 | 19 | — | — |
@@ -734,7 +737,7 @@ Cột "Trang web" và "API JSON" ghi những gì **đang chạy**. "—" nghĩa 
 
 ## 12. Chiến lược kiểm thử (tóm tắt)
 
-Lượt CI gần nhất (`v0.5.1`): **78 test, tất cả đạt** (49 ở `app`, 15 ở `quote-engine`, 14 ở `domain`, `eta`, `insights`).
+Lượt CI gần nhất (`v0.6.0`): **79 test, tất cả đạt** (50 ở `app`, 15 ở `quote-engine`, 14 ở `domain`, `eta`, `insights`).
 
 | Mức | Công cụ | Phạm vi | Tình trạng |
 |---|---|---|---|

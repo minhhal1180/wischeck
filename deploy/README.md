@@ -97,13 +97,13 @@ curl -s http://127.0.0.1:8080/healthz  # → ok
 
 Với `DEMO_MODE=false`, lệnh `seed` không tạo nhà cung cấp mẫu; dữ liệu các hãng đến từ `ingest`.
 
-Đăng nhập tại `/dang-nhap`. Chưa cấu hình SMTP thì mã OTP đăng nhập nằm trong log: `journalctl -u wischeck | grep "mã OTP" | tail -1`.
+Quản trị viên mở `/admin` để đăng nhập (web không có nút đăng nhập, `/dang-nhap` mở thẳng sẽ báo 404). Chưa cấu hình SMTP thì mã OTP đăng nhập nằm trong log: `journalctl -u wischeck | grep "mã OTP" | tail -1`.
 
 Kiểm tra sau deploy:
 - [ ] `https://<tên miền>/` hiện kết quả so sánh cho cả 3 hành lang.
 - [ ] Ảnh phiếu PNG tải được.
 - [ ] Đăng nhập bằng OTP, vào được `/admin`.
-- [ ] Đăng ký Google OAuth và webhook Telegram với URL chính thức (nếu dùng).
+- [ ] Đăng ký Google OAuth và webhook Telegram với URL chính thức (chỉ khi bật `ACCOUNTS_ENABLED=true`).
 
 ## 5. Cập nhật phiên bản
 
@@ -129,7 +129,7 @@ Migration CSDL chỉ được *thêm* (bảng, cột có giá trị mặc địn
 
 File `/etc/cron.d/wischeck` chạy `wischeck-backup` lúc 02:00 hằng ngày (giờ máy chủ, UTC), giữ 7 bản trong `/var/backups/wischeck`.
 
-> **Lỗi đã biết (đến `v0.5.1`):** `install.sh` ghi dòng `RCLONE_REMOTE=` để trống. Cron trên Ubuntu coi đó là sai cú pháp và **bỏ qua cả file**, nên không có bản sao lưu nào được tạo. Sau khi cài, xóa dòng đó (hoặc điền giá trị thật):
+> **Lỗi đã biết (đến `v0.6.0`):** `install.sh` ghi dòng `RCLONE_REMOTE=` để trống. Cron trên Ubuntu coi đó là sai cú pháp và **bỏ qua cả file**, nên không có bản sao lưu nào được tạo. Sau khi cài, xóa dòng đó (hoặc điền giá trị thật):
 >
 > ```bash
 > sudo sed -i '/^RCLONE_REMOTE=$/d' /etc/cron.d/wischeck

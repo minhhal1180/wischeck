@@ -23,6 +23,9 @@ pub struct Config {
     pub public_base_url: Option<String>,
     /// Đặt cờ `Secure` cho cookie phiên (bật khi chạy HTTPS).
     pub cookie_secure: bool,
+    /// `ACCOUNTS_ENABLED=true` mở tài khoản thành viên (cảnh báo, nhắc gửi, link người nhận).
+    /// Mặc định tắt: web không có đăng nhập, chỉ quản trị viên vào được qua `/admin`.
+    pub accounts_enabled: bool,
     /// `DEMO_MODE=true` bật nguồn dữ liệu mô phỏng và kịch bản demo (FR-ING-007).
     pub demo_mode: bool,
     /// Có chạy job kéo tỷ giá thị trường hay không.
@@ -82,6 +85,7 @@ impl Config {
             font_dir: "../../assets/fonts".into(),
             public_base_url: Some("http://localhost".into()),
             cookie_secure: false,
+            accounts_enabled: true,
             demo_mode: true,
             fx_poll_enabled: false,
             mid_stale_hours: 36,
@@ -125,6 +129,7 @@ impl Config {
             public_base_url: env_opt("PUBLIC_BASE_URL")
                 .map(|u| u.trim_end_matches('/').to_string()),
             cookie_secure: env_or("COOKIE_SECURE", "false") == "true",
+            accounts_enabled: env_or("ACCOUNTS_ENABLED", "false") == "true",
             demo_mode: env_or("DEMO_MODE", "false") == "true",
             fx_poll_enabled: env_or("FX_POLL", "true") == "true",
             mid_stale_hours: env_i64("MID_STALE_HOURS", 36)?,

@@ -7,7 +7,7 @@
 use crate::error::AppError;
 use crate::mailer;
 use crate::state::AppState;
-use crate::views::{render, Nav};
+use crate::views::{message, render, Nav};
 use askama::Template;
 use axum::extract::{FromRequestParts, Query, Request, State};
 use axum::http::request::Parts;
@@ -27,6 +27,8 @@ use uuid::Uuid;
 pub const SESSION_COOKIE: &str = "wc_session";
 pub const CSRF_COOKIE: &str = "wc_csrf";
 const SESSION_DAYS: i64 = 30;
+/// Câu trả lời chung khi chỉ quản trị viên được đăng nhập: không tiết lộ email nào có quyền.
+const ADMIN_OTP_INFO: &str = "Nếu email này có quyền quản trị, mã 6 số đã được gửi (hoặc ghi trong log máy chủ khi chưa cấu hình email).";
 
 pub fn random_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
@@ -84,6 +86,7 @@ impl Viewer {
         Nav {
             user_label: self.user.as_ref().map(|u| u.label().to_string()),
             is_staff: self.user.as_ref().is_some_and(User::is_staff),
+            accounts: st.config.accounts_enabled,
             csrf: self.csrf.clone(),
             current,
             demo: st.config.demo_mode,
@@ -206,7 +209,19 @@ fn time_days(d: i64) -> time::Duration {
     time::Duration::days(d)
 }
 
-/// Tạo (hoặc lấy) người dùng theo email rồi mở phiên mới.
+/// Id của người dùng nếu email này là nhân sự vận hành (DATA_OPS hoặc ADMIN).
+async fn staff_id(st: &AppState, email: &str) -> Result<Option<Uuid>, AppError> {
+    let row: Option<(Uuid,)> = sqlx::query_as(
+        "select id from users where email = $1 and role in ('ADMIN', 'DATA_OPS')",
+    )
+    .bind(email)
+    .fetch_optional(&st.pool)
+    .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+/// Tạo (hoặc lấy) người dùng theo email rồi mở phiên mới. Khi không mở tài khoản thành viên thì
+/// chỉ nhân sự vận hành đã được cấp quyền mới vào được.
 async fn start_session(
     st: &AppState,
     email: &str,
@@ -214,6 +229,13 @@ async fn start_session(
     jar: CookieJar,
 ) -> Result<CookieJar, AppError> {
     let email = email.trim().to_lowercase();
+    if !st.config.accounts_enabled && staff_id(st, &email).await?.is_none() {
+        return Err(AppError::field(
+            "email",
+            "FORBIDDEN",
+            "Email này không có quyền vào trang quản trị.",
+        ));
+    }
     let (user_id,): (Uuid,) = sqlx::query_as(
         "insert into users (email, display_name) values ($1, $2)
          on conflict (email) do update set display_name = case when users.display_name = '' then excluded.display_name else users.display_name end
@@ -268,9 +290,19 @@ async fn login_page(State(st): State<AppState>, v: Viewer, Query(q): Query<NextQ
     if v.user.is_some() {
         return Redirect::to(&safe_next(q.next.as_deref())).into_response();
     }
+    let next = safe_next(q.next.as_deref());
+    if !st.config.accounts_enabled && !next.starts_with("/admin") {
+        return message(
+            v.nav(&st, "login"),
+            StatusCode::NOT_FOUND,
+            "Không tìm thấy trang",
+            "Trang bạn tìm không tồn tại hoặc đã được chuyển đi.",
+            "/",
+        );
+    }
     render(&LoginPage {
         nav: v.nav(&st, "login"),
-        next: safe_next(q.next.as_deref()),
+        next,
         step_code: false,
         email: String::new(),
         error: None,
@@ -325,6 +357,14 @@ async fn request_otp(State(st): State<AppState>, v: Viewer, Form(f): Form<OtpReq
             None,
         ));
     }
+    let admin_only = !st.config.accounts_enabled;
+    if admin_only {
+        match staff_id(&st, &email).await {
+            Ok(Some(_)) => {}
+            Ok(None) => return render(&page(true, None, Some(ADMIN_OTP_INFO.into()))),
+            Err(e) => return e.into_response(),
+        }
+    }
     let n = Uuid::new_v4().as_u128() % 1_000_000;
     let code = format!("{n:06}");
     if let Err(e) = sqlx::query("insert into otp_codes (email, code_hash, expires_at) values ($1, $2, now() + interval '10 minutes')")
@@ -351,6 +391,11 @@ async fn request_otp(State(st): State<AppState>, v: Viewer, Form(f): Form<OtpReq
                 None,
             ));
         }
+    };
+    let info = if admin_only {
+        ADMIN_OTP_INFO.to_string()
+    } else {
+        info
     };
     render(&page(true, None, Some(info)))
 }

@@ -4,7 +4,7 @@ info:
   version: 1.1.0
   summary: So sánh chi phí chuyển tiền kiều hối về Việt Nam
   description: |
-    API **nội bộ** của web app Wischeck — đồ án hết môn (Rust/axum, 1 binary), theo bản `v0.5.1`.
+    API **nội bộ** của web app Wischeck — đồ án hết môn (Rust/axum, 1 binary), theo bản `v0.6.0`.
     API chạy cùng origin với trang HTML (Askama + htmx); không công bố cho bên thứ ba.
     File này viết tay. Đổi API thì sửa file này trong cùng commit.
 

@@ -27,18 +27,21 @@ pub fn spawn(st: AppState) {
         }
     });
     // Nhắc gửi định kỳ (FR-RMD-002): mỗi 15 phút (gửi tối đa 1 lần/ngày/nhắc nhở).
-    let s = st.clone();
-    tokio::spawn(async move {
-        let mut tick = tokio::time::interval(std::time::Duration::from_secs(900));
-        loop {
-            tick.tick().await;
-            if let Err(e) = crate::notify::reminders_tick(&s, chrono::Utc::now()).await {
-                tracing::warn!(error = %e, "reminders.tick lỗi");
+    if st.config.accounts_enabled {
+        let s = st.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(900));
+            loop {
+                tick.tick().await;
+                if let Err(e) = crate::notify::reminders_tick(&s, chrono::Utc::now()).await {
+                    tracing::warn!(error = %e, "reminders.tick lỗi");
+                }
             }
-        }
-    });
+        });
+    }
     // Bot Telegram: long polling khi không dùng webhook.
-    if st.config.telegram_bot_token.is_some()
+    if st.config.accounts_enabled
+        && st.config.telegram_bot_token.is_some()
         && std::env::var("TELEGRAM_WEBHOOK_SECRET")
             .map(|s| s.trim().is_empty())
             .unwrap_or(true)
@@ -66,6 +69,9 @@ pub fn spawn(st: AppState) {
                 }
                 // Nguồn thật miễn phí: Wise (API so sánh), tỷ giá Vietcombank.
                 crate::ingest::run_all(&s).await;
+                if !s.config.accounts_enabled {
+                    continue;
+                }
                 // FR-ALR-003: đánh giá cảnh báo ngay sau khi có tỷ giá mới.
                 match crate::notify::evaluate_alerts(&s, chrono::Utc::now()).await {
                     Ok(n) if n > 0 => tracing::info!(fired = n, "alerts.evaluate"),

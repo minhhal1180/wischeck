@@ -2,7 +2,7 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1, cập nhật 23/12/2026 theo bản `v0.5.1` |
+| Phiên bản | 1.1, cập nhật 23/12/2026 theo bản `v0.6.0` |
 | Phạm vi | Toàn bộ giao diện web app (trang người dùng, trang người nhận, trang quản trị, ảnh phiếu so sánh) |
 | Phong cách | **Nền trắng · xanh dương kiểu Facebook · công nghệ, vuông vức** |
 | Công nghệ áp dụng | Askama (template) + htmx + CSS viết tay trên design token; biểu đồ SVG tự vẽ. Không dùng framework CSS hay thư viện biểu đồ |
@@ -439,7 +439,7 @@ Vẽ bằng `static/js/chart.js`, không dùng thư viện; tự vẽ lại khi 
 | *Chưa có* | Chạm để xem giá trị từng ngày; đường ngưỡng cảnh báo của người dùng; đứt nét ở ngày thiếu dữ liệu |
 
 ### 9.16 Header, điều hướng, chân trang
-- **Header:** nền trắng, cao 56px, viền dưới 1px `--c-border`; luôn dính ở đầu trang, có `--sh-1`. Trái: logo; phải (desktop): "So sánh · Biểu đồ · Công cụ · Ưu đãi · Kiểm tra kênh · Hướng dẫn" + nút `secondary sm` "Đăng nhập" hoặc "Tài khoản"; thêm "Quản trị" (`ghost sm`) cho người có quyền. Mobile (≤ 760px): icon menu 44px mở bảng chọn thả xuống (`<details>`, `--sh-2`).
+- **Header:** nền trắng, cao 56px, viền dưới 1px `--c-border`; luôn dính ở đầu trang, có `--sh-1`. Trái: logo; phải (desktop): "So sánh · Biểu đồ · Công cụ · Ưu đãi · Kiểm tra kênh · Hướng dẫn" . Không có nút đăng nhập; quản trị viên đang đăng nhập thì thấy "Quản trị" (`ghost sm`) và "Đăng xuất" (`secondary sm`). Khi bật `ACCOUNTS_ENABLED` mới có nút "Đăng nhập" hoặc "Tài khoản". Mobile (≤ 760px): icon menu 44px mở bảng chọn thả xuống (`<details>`, `--sh-2`).
 - **Mục đang chọn:** chữ `--c-action` + gạch chân 2px vuông.
 - **Chân trang:** nền `gray-50`, viền trên 1px, chữ 14px `gray-600`; gồm miễn trừ trách nhiệm, link "Phương pháp tính" (có nguồn dữ liệu), "Kiểm tra kênh chuyển tiền" và "API".
 
@@ -519,7 +519,7 @@ Toàn bộ token nằm trong [design/tokens.css](design/tokens.css). Bản dùng
 
 ## 13. Checklist duyệt giao diện (dùng khi review pull request)
 
-Hai mục cuối (in-app browser và Lighthouse) **chưa được kiểm tra** ở bản `v0.5.1`.
+Hai mục cuối (in-app browser và Lighthouse) **chưa được kiểm tra** ở bản `v0.6.0`.
 
 - [ ] Chỉ dùng token, không có mã màu hex trong template.
 - [ ] Button, ô nhập, chip, badge, bảng, alert, thẻ kết quả **góc vuông**; chỉ modal/bottom sheet/phiếu PNG dùng 4px; chỉ radio/avatar/spinner dùng tròn.

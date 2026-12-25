@@ -44,12 +44,17 @@ use tower_http::trace::TraceLayer;
 pub fn build_router(st: AppState) -> Router {
     use axum::middleware::{from_fn, from_fn_with_state};
     let static_dir = st.config.static_dir.clone();
+    let accounts = if st.config.accounts_enabled {
+        account::router()
+    } else {
+        Router::new()
+    };
     Router::new()
         .merge(web::router())
         .merge(auth::router())
         .merge(admin::router().layer(from_fn_with_state(st.clone(), cache::bump_on_admin_write)))
         .merge(tools::router())
-        .merge(account::router())
+        .merge(accounts)
         .merge(content::router())
         .nest("/api/v1", api::router())
         .nest_service("/static", ServeDir::new(static_dir))
@@ -533,6 +538,70 @@ mod http_tests {
             page(&app, "/admin", Some(&session)).await.0,
             StatusCode::FORBIDDEN
         );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn accounts_disabled_leaves_only_admin_login(pool: PgPool) {
+        let (_, mut st) = app(pool).await;
+        let mut cfg = (*st.config).clone();
+        cfg.accounts_enabled = false;
+        st.config = Arc::new(cfg);
+        let app = build_router(st.clone());
+        // Người xem không thấy đăng nhập hay tài khoản ở đâu.
+        for uri in ["/", "/cong-cu", "/uu-dai"] {
+            let (s, b) = page(&app, uri, None).await;
+            assert_eq!(s, StatusCode::OK, "{uri}");
+            assert!(!b.contains("Đăng nhập"), "{uri}");
+            assert!(!b.contains("/tai-khoan"), "{uri}");
+        }
+        for uri in ["/tai-khoan", "/dang-nhap", "/r/abc"] {
+            let (s, _) = page(&app, uri, None).await;
+            assert_eq!(s, StatusCode::NOT_FOUND, "{uri}");
+        }
+        // Email không có quyền: không tạo mã, trả lời giống hệt email có quyền.
+        let (s, _, b) = form(
+            &app,
+            "/dang-nhap/otp",
+            None,
+            "email=khach@example.com&next=/admin",
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(b.contains("Nếu email này có quyền quản trị"));
+        let (n,): (i64,) = sqlx::query_as("select count(*) from otp_codes")
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+        // Có mã đúng cũng không vào được và không tạo tài khoản.
+        sqlx::query("insert into otp_codes (email, code_hash, expires_at) values ('khach@example.com', $1, now() + interval '10 minutes')")
+            .bind(auth::sha256_hex("khach@example.com:123456"))
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let (s, _, _) = form(
+            &app,
+            "/dang-nhap/xac-minh",
+            None,
+            "email=khach@example.com&code=123456&next=/admin",
+        )
+        .await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+        let (n,): (i64,) = sqlx::query_as("select count(*) from users")
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+        // Quản trị viên vẫn vào được qua /admin và có nút đăng xuất.
+        let (s, _) = page(&app, "/dang-nhap?next=/admin", None).await;
+        assert_eq!(s, StatusCode::OK);
+        admin::set_role(&st.pool, "boss@example.com", "ADMIN")
+            .await
+            .unwrap();
+        let session = login(&app, &st, "boss@example.com").await;
+        let (s, b) = page(&app, "/admin", Some(&session)).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(b.contains("/dang-xuat") && !b.contains("/tai-khoan"));
     }
 
     #[sqlx::test(migrations = "../../migrations")]

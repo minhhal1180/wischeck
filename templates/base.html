@@ -47,8 +47,8 @@
     <div class="acct">
       {% if nav.is_staff %}<a class="wc-btn wc-btn--ghost wc-btn--sm" href="/admin" {% if nav.current == "admin" %}aria-current="page"{% endif %}>Quản trị</a>{% endif %}
       {% if let Some(name) = nav.user_label %}
-        <a class="wc-btn wc-btn--secondary wc-btn--sm" href="/tai-khoan" title="{{ name }}">Tài khoản</a>
-      {% else %}
+        {% if nav.accounts %}<a class="wc-btn wc-btn--secondary wc-btn--sm" href="/tai-khoan" title="{{ name }}">Tài khoản</a>{% else %}<form method="post" action="/dang-xuat"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button class="wc-btn wc-btn--secondary wc-btn--sm" type="submit" title="{{ name }}">Đăng xuất</button></form>{% endif %}
+      {% else if nav.accounts %}
         <a class="wc-btn wc-btn--secondary wc-btn--sm" href="/dang-nhap">Đăng nhập</a>
       {% endif %}
       <details class="mnav">

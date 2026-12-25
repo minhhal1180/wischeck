@@ -9,6 +9,8 @@ use axum::response::{Html, IntoResponse, Response};
 pub struct Nav {
     pub user_label: Option<String>,
     pub is_staff: bool,
+    /// Có mở tài khoản thành viên không (`ACCOUNTS_ENABLED`).
+    pub accounts: bool,
     pub csrf: String,
     /// Mục đang chọn: compare | chart | tools | account | admin | promos | guides | check | login
     pub current: &'static str,

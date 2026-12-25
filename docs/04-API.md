@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản API | v1 |
-| Phiên bản tài liệu | 1.2 (đồ án hết môn), theo bản `v0.5.1`, cập nhật 23/12/2026 |
+| Phiên bản tài liệu | 1.2 (đồ án hết môn), theo bản `v0.6.0`, cập nhật 23/12/2026 |
 | Địa chỉ | `https://wischeck.tech/api/v1/…` · cục bộ: `http://localhost:8080/api/v1/…` |
 | Spec máy đọc | [openapi.yaml](openapi.yaml) (OpenAPI 3.1, viết tay) |
 | Triển khai | Binary `wischeck` (Rust, axum): phục vụ cả trang HTML và API trên cùng origin |
@@ -88,7 +88,7 @@ Không có endpoint JSON cho đăng nhập. Người dùng đăng nhập trên t
 | CSRF | Mọi form gửi trường ẩn `csrf` khớp với cookie `wc_csrf` |
 | Vai trò | `MEMBER`, `DATA_OPS`, `ADMIN`. Trang `/admin` chỉ mở cho hai vai trò sau |
 
-Trên web thật, SMTP và Google OAuth **chưa được cấu hình** (23/12/2026), nên người dùng thường chưa đăng nhập được.
+Từ `v0.6.0`, tài khoản thành viên **tắt mặc định** (`ACCOUNTS_ENABLED=false`): chỉ quản trị viên đăng nhập được, bắt đầu từ `/admin`.
 
 ---
 
@@ -421,10 +421,12 @@ Trang được render ở máy chủ, gọi cùng lớp service với API JSON n
 | `GET /huong-dan` · `/huong-dan/{slug}` | Bài hướng dẫn |
 | `GET`/`POST /bao-sai-gia` | Báo sai giá |
 | `GET /phuong-phap` | Cách tính và nguồn dữ liệu |
-| `GET /r/{token}` · `POST /r/{token}/da-nhan` | Trang cho người nhận và nút "Đã nhận được tiền" |
+| `GET /r/{token}` · `POST /r/{token}/da-nhan` | Trang cho người nhận và nút "Đã nhận được tiền" (tắt cùng phần tài khoản, xem 5.2) |
 | `GET /out/{product_id}?cid=` | Click-out |
 
 ### 5.2 Tài khoản
+
+Tắt mặc định từ `v0.6.0`: các đường dẫn `/tai-khoan/*` và `/r/*` trả 404, `/dang-nhap` chỉ mở khi đi từ `/admin`. Bật lại bằng `ACCOUNTS_ENABLED=true`.
 
 | Đường dẫn | Mô tả |
 |---|---|

@@ -8,7 +8,7 @@
 | Thời gian | 16 tuần (1 học kỳ) |
 | Ngân sách | **≈ 0 đồng** (công cụ miễn phí, credit sinh viên) |
 | Công nghệ | Rust (axum, sqlx, tokio, Askama + htmx), PostgreSQL |
-| Bản đang chạy | https://wischeck.tech, phiên bản `v0.5.1` (23/12/2026). Tình trạng từng hạng mục: [§8.1](#81-tình-trạng-thực-hiện-23122026) |
+| Bản đang chạy | https://wischeck.tech, phiên bản `v0.6.0` (25/12/2026). Tình trạng từng hạng mục: [§8.1](#81-tình-trạng-thực-hiện-23122026) |
 | Tài liệu liên quan | [02-URD.md](02-URD.md) · [03-SRS.md](03-SRS.md) · [04-API.md](04-API.md) · [openapi.yaml](openapi.yaml) · [06-ke-hoach-trien-khai.md](06-ke-hoach-trien-khai.md) |
 | Quy ước | **[CẦN XÁC NHẬN]**: giả định cần kiểm chứng hoặc cần giảng viên hướng dẫn (GVHD) đồng ý |
 
@@ -247,9 +247,9 @@ Báo cáo được viết song song từ tuần 1; mỗi 2 tuần gửi GVHD m�
 |---|---|
 | P1: F01, F02, F03, F10, ADM | Xong phần chính, chạy trên web thật. Còn một số tiêu chí nhỏ: [URD §3.1](02-URD.md#31-tình-trạng-và-tiêu-chí-chưa-đạt) |
 | P2: F04, F11, F12, F13, F20 | Xong, chạy trên web thật |
-| P2: AUTH, NTF, F05 | Đã viết và có test. Chưa dùng được trên web thật vì chưa cấu hình SMTP, Google OAuth, bot Telegram |
+| P2: AUTH, NTF, F05 | Đã viết và có test, đã tắt trên web từ `v0.6.0` (`ACCOUNTS_ENABLED=false`). Chỉ còn đăng nhập quản trị qua `/admin` |
 | P3: F06, F18, F09, tuyến Hàn và Trung Quốc | Xong mức cơ bản. F09 mới có 2 bài, chưa có ảnh minh họa |
-| P3: F07, F14 | Đã viết và có test; cần đăng nhập nên chờ mục AUTH |
+| P3: F07, F14 | Đã viết và có test; tắt cùng mục AUTH |
 | Đánh giá (§11): độ chính xác, tải, độ phủ test, SUS | **Chưa làm** |
 | Báo cáo, slide, video | **Chưa làm** |
 
@@ -276,7 +276,7 @@ Báo cáo được viết song song từ tuần 1; mỗi 2 tuần gửi GVHD m�
 
 ## 11. Phương pháp đánh giá (dùng cho chương "Thử nghiệm & đánh giá")
 
-Cột "Tình trạng" ghi tại `v0.5.1`.
+Cột "Tình trạng" ghi tại `v0.6.0`.
 
 | Khía cạnh | Phương pháp | Công cụ | Tình trạng |
 |---|---|---|---|
@@ -304,7 +304,7 @@ Cột "Tình trạng" ghi tại `v0.5.1`.
 2. Lọc "Tiền mặt tại ATM" và "Tiền mặt tại quầy" (DCOM); chỉ ra các ô bị khóa vì chưa hãng nào công bố giá; xem ETA khi rơi vào cuối tuần.
 3. Đổi sang chế độ "Nhà tôi nhận" với 20.000.000đ ở tuyến Hàn Quốc, bật ưu đãi người mới để thấy thứ hạng đổi.
 4. Xem biểu đồ 30 ngày và nhãn "Gửi ngay hay chờ".
-5. Đặt cảnh báo và nhận tin Telegram trên điện thoại *(cần cấu hình bot trước)*.
+5. Đặt cảnh báo và nhận tin Telegram trên điện thoại *(chỉ khi bật `ACCOUNTS_ENABLED=true` và đã cấu hình bot; mặc định bỏ qua bước này)*.
 6. Chia luồng 2.000.000 JPY: so phương án quy hoạch động với gửi 1 kênh.
 7. Tạo phiếu gửi người nhà và chia sẻ qua Zalo.
 

@@ -1,7 +1,7 @@
 # Kế hoạch triển khai (deploy) Wischeck
 
 > Bổ sung cho mục 6.3 "Hạ tầng" của [Kế hoạch đồ án](01-ke-hoach-phat-trien.md). Từng bước thao tác: [deploy/README.md](../deploy/README.md).
-> Cập nhật 23/12/2026, theo bản `v0.5.1`. Mục **[CẦN XÁC NHẬN]** là điều kiện của nhà cung cấp, có thể đã đổi.
+> Cập nhật 23/12/2026, theo bản `v0.6.0`. Mục **[CẦN XÁC NHẬN]** là điều kiện của nhà cung cấp, có thể đã đổi.
 
 ## 1. Mục tiêu và ràng buộc
 
@@ -18,7 +18,7 @@
 
 | Thành phần | Đang dùng |
 |---|---|
-| Địa chỉ | **https://wischeck.tech**, chạy `v0.5.1` |
+| Địa chỉ | **https://wischeck.tech**, chạy `v0.6.0` |
 | Máy chủ | Azure for Students: VM `wischeck`, vùng East Asia, Standard_B2ats_v2 (2 vCPU, 1 GiB RAM, 1 GB swap), Ubuntu 24.04 x64 |
 | Mức dùng | RAM khoảng 300/837 MB cho cả máy; đĩa 3,9/29 GB |
 | CSDL | PostgreSQL 16 trên cùng máy, chỉ nhận kết nối cục bộ, xác thực `peer` qua unix socket (không có mật khẩu) |
@@ -72,6 +72,7 @@ Gói cài đặt là một file `wischeck-<phiên bản>-x86_64-linux.tar.gz` g�
 | `FX_POLL` | `true` | Bật toàn bộ việc thu thập dữ liệu mỗi giờ |
 | `STATIC_DIR`, `FONT_DIR` | `/opt/wischeck/current/static`, `/opt/wischeck/current/assets/fonts` | Đi theo bản đang chạy |
 | `CARD_CACHE_DIR` | `/var/lib/wischeck/cards` | |
+| `ACCOUNTS_ENABLED` | *(không đặt, tức `false`)* | `true` để mở lại đăng nhập thành viên, cảnh báo, nhắc gửi, link người nhận |
 | `SMTP_*` | *(trống)* | Gửi OTP và cảnh báo. Dự kiến dùng Brevo hoặc Resend; cần xác minh tên miền gửi (SPF/DKIM) |
 | `GOOGLE_CLIENT_ID/SECRET` | *(trống)* | Redirect URI: `https://wischeck.tech/dang-nhap/google/callback` |
 | `TELEGRAM_BOT_TOKEN/USERNAME`, `TELEGRAM_WEBHOOK_SECRET` | *(trống)* | Có HTTPS nên dùng webhook `/api/v1/webhooks/telegram`; để trống `TELEGRAM_WEBHOOK_SECRET` thì bot chạy long polling |
@@ -119,12 +120,12 @@ Xếp theo mức ảnh hưởng.
 | # | Việc | Vì sao | Cách làm |
 |---|---|---|---|
 | 1 | **Sửa sao lưu hằng đêm** | Cron báo `bad minute` và bỏ qua cả file `/etc/cron.d/wischeck`, vì dòng `RCLONE_REMOTE=` để trống là sai cú pháp. Từ 22/12/2026 mới có một bản sao, do chạy tay | Xóa dòng đó hoặc điền giá trị, rồi kiểm tra log cron: [deploy/README.md §6](../deploy/README.md#6-sao-lưu-và-khôi-phục). `install.sh` cũng cần sửa vì tạo ra dòng này |
-| 2 | Cấu hình SMTP hoặc Google OAuth | Người dùng thường chưa đăng nhập được: mã OTP chỉ nằm trong log máy chủ | Điền `SMTP_*` hoặc `GOOGLE_*`, khởi động lại dịch vụ |
+| 2 | Cấu hình SMTP hoặc Google OAuth | Từ `v0.6.0` chỉ còn cần cho quản trị viên: mã OTP đang nằm trong log máy chủ | Điền `SMTP_*` hoặc `GOOGLE_*`, khởi động lại dịch vụ |
 | 3 | Bật **Always Use HTTPS** trên Cloudflare | `http://wischeck.tech` đang trả trang luôn, không chuyển sang HTTPS | Dashboard → tên miền → SSL/TLS → Edge Certificates |
 | 4 | Đổi token của tunnel | Token từng được gửi qua kênh chat khi cài đặt | Tạo lại token trên dashboard, cài lại `cloudflared` |
 | 5 | Đưa bản sao lưu ra ngoài máy và thử khôi phục | Mất VM là mất dữ liệu | rclone tới Google Drive của nhóm; khôi phục vào một CSDL tạm, ghi lại thời gian |
 | 6 | Giám sát uptime | Hiện không ai được báo khi web lỗi | Dịch vụ miễn phí gọi `/healthz` mỗi 5 phút |
-| 7 | Bot Telegram | Cần cho cảnh báo và nhắc gửi | BotFather; điền `TELEGRAM_*`; đăng ký webhook |
+| 7 | Bot Telegram | Chỉ cần nếu bật lại `ACCOUNTS_ENABLED` | BotFather; điền `TELEGRAM_*`; đăng ký webhook |
 | 8 | Thử bản Docker | Là phương án dự phòng khi bảo vệ (rủi ro R3) | `docker compose up --build` trên laptop |
 
 ## 7. Lịch gắn với kế hoạch 16 tuần

@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.2 (đồ án hết môn) |
-| Ngày | 23/12/2026, đối chiếu với bản `v0.5.1` |
+| Ngày | 25/12/2026, đối chiếu với bản `v0.6.0` |
 | Tài liệu liên quan | [01-ke-hoach-phat-trien.md](01-ke-hoach-phat-trien.md) · [03-SRS.md](03-SRS.md) · [04-API.md](04-API.md) |
 | Quy ước | Tiêu chí nghiệm thu viết theo dạng **"Khi … thì …"**. Mã BR-xx tham chiếu [SRS §5](03-SRS.md#5-quy-tắc-nghiệp-vụ-business-rules) |
 
@@ -115,7 +115,7 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 
 ### 3.1 Tình trạng và tiêu chí chưa đạt
 
-Đối chiếu với bản `v0.5.1` (23/12/2026). Các tiêu chí nghiệm thu ở §4 và §5 giữ nguyên làm mục tiêu; bảng dưới ghi những điểm bản hiện tại **chưa đạt** hoặc làm khác.
+Đối chiếu với bản `v0.6.0` (23/12/2026). Các tiêu chí nghiệm thu ở §4 và §5 giữ nguyên làm mục tiêu; bảng dưới ghi những điểm bản hiện tại **chưa đạt** hoặc làm khác.
 
 | Use case | Tình trạng | Chưa đạt hoặc làm khác |
 |---|---|---|
@@ -128,10 +128,10 @@ Mỗi tính năng/use case được gắn **mức ưu tiên** (xem [Kế hoạch
 | UC-07 | Đang chạy | Chưa đính kèm ảnh. Đủ 3 báo cáo thì gắn nhãn "Đang kiểm tra lại"; chưa có mức ưu tiên cho báo cáo |
 | UC-08 | Đang chạy | AC-08.1: biểu phí mới có hiệu lực ngay khi lưu, chưa chọn được ngày; nhật ký lưu người sửa và giá trị sau, chưa lưu giá trị trước |
 | UC-09, 15, 24 | Đang chạy | — |
-| UC-10 | Đã viết, chưa mở cho người dùng | Chưa cấu hình SMTP và Google OAuth trên web thật. AC-10.1 chưa có. AC-10.2: xóa ngay, không gửi thư xác nhận |
-| UC-11, 12 | Đã viết, chưa mở cho người dùng | Chưa cấu hình bot Telegram. AC-11.2: chưa tự phát hiện bot bị chặn, chưa có kênh dự phòng. AC-12.4: "TẮT" tạm dừng mọi cảnh báo, không phải từng cái. Cảnh báo theo thực nhận chưa chọn được kênh cụ thể |
+| UC-10 | Đã viết, đã tắt trên web từ `v0.6.0` | Người dùng thường không có tài khoản; chỉ quản trị viên đăng nhập qua `/admin`. AC-10.1 chưa có. AC-10.2: xóa ngay, không gửi thư xác nhận |
+| UC-11, 12 | Đã viết, đã tắt trên web từ `v0.6.0` | Cần tài khoản (UC-10). AC-11.2: chưa tự phát hiện bot bị chặn, chưa có kênh dự phòng. AC-12.4: "TẮT" tạm dừng mọi cảnh báo, không phải từng cái. Cảnh báo theo thực nhận chưa chọn được kênh cụ thể |
 | UC-13 | Đang chạy | — |
-| UC-14, 25, 26 | Đã viết, chưa mở cho người dùng | Cần đăng nhập (UC-10) |
+| UC-14, 25, 26 | Đã viết, đã tắt trên web từ `v0.6.0` | Cần tài khoản (UC-10) |
 | UC-16 | Đang chạy | AC-16.1: dòng miễn trừ trên ảnh nhỏ hơn mức 28px (26px); thời gian tạo ảnh chưa được đo chính thức |
 | UC-17 | Đang chạy | Hệ số mặc định theo thông lệ ở Nhật cho mọi tuyến (sửa được), chưa có nguồn tham chiếu |
 | UC-20 | Mức cơ bản | Có 2 bài, chưa có ảnh minh họa đúng/sai |
