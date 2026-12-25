@@ -34,11 +34,15 @@ install -m 755 "$dest/deploy/backup.sh" /usr/local/sbin/wischeck-backup
 install -d -m 750 -o wischeck -g wischeck /var/backups/wischeck
 if [ ! -f /etc/cron.d/wischeck ]; then
   cat > /etc/cron.d/wischeck <<'CRON'
-# Sao lưu CSDL Wischeck lúc 02:00 (giờ máy chủ). Đặt RCLONE_REMOTE để đẩy bản sao ra ngoài máy.
-RCLONE_REMOTE=
+# Sao lưu CSDL Wischeck lúc 02:00 (giờ máy chủ).
+# Muốn đẩy bản sao ra ngoài máy thì bỏ dấu # ở dòng dưới. Không để trống giá trị: cron sẽ bỏ qua cả file.
+# RCLONE_REMOTE=gdrive:wischeck-backup
 0 2 * * * wischeck /usr/local/sbin/wischeck-backup >/dev/null
 CRON
   chmod 644 /etc/cron.d/wischeck
+else
+  # Bản cài đến v0.6.0 ghi "RCLONE_REMOTE=" trống, sai cú pháp cron nên sao lưu không bao giờ chạy.
+  sed -i 's|^RCLONE_REMOTE=$|# RCLONE_REMOTE=gdrive:wischeck-backup|' /etc/cron.d/wischeck
 fi
 
 prev=$(readlink -f "$ROOT/current" 2>/dev/null || true)

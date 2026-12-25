@@ -129,13 +129,14 @@ Migration CSDL chỉ được *thêm* (bảng, cột có giá trị mặc địn
 
 File `/etc/cron.d/wischeck` chạy `wischeck-backup` lúc 02:00 hằng ngày (giờ máy chủ, UTC), giữ 7 bản trong `/var/backups/wischeck`.
 
-> **Lỗi đã biết (đến `v0.6.0`):** `install.sh` ghi dòng `RCLONE_REMOTE=` để trống. Cron trên Ubuntu coi đó là sai cú pháp và **bỏ qua cả file**, nên không có bản sao lưu nào được tạo. Sau khi cài, xóa dòng đó (hoặc điền giá trị thật):
->
-> ```bash
-> sudo sed -i '/^RCLONE_REMOTE=$/d' /etc/cron.d/wischeck
-> sudo -u wischeck wischeck-backup                              # chạy thử, in ra đường dẫn bản sao
-> sudo journalctl -u cron --since -5min | grep -i error          # không được có "bad minute"
-> ```
+Kiểm tra sau khi cài:
+
+```bash
+sudo -u wischeck wischeck-backup                              # chạy thử, in ra đường dẫn bản sao
+sudo journalctl -u cron --since -5min | grep -iE "bad|error"  # không được có "bad minute"
+```
+
+> Script cài đến `v0.6.0` ghi dòng `RCLONE_REMOTE=` để trống. Cron coi đó là sai cú pháp và **bỏ qua cả file**, nên sao lưu không chạy. Đã sửa ngày 25/12/2026 trong `install.sh` và trên máy chủ. Không để trống giá trị của dòng này.
 
 Hôm sau kiểm tra lại: `sudo ls -lt /var/backups/wischeck` phải có bản mới lúc 02:00.
 
@@ -143,7 +144,7 @@ Hôm sau kiểm tra lại: `sudo ls -lt /var/backups/wischeck` phải có bản 
 
 ```bash
 sudo -u wischeck rclone config               # tạo remote, ví dụ "gdrive" (Google Drive của nhóm)
-sudo nano /etc/cron.d/wischeck               # thêm dòng RCLONE_REMOTE=gdrive:wischeck-backup
+sudo nano /etc/cron.d/wischeck               # bỏ dấu # ở dòng RCLONE_REMOTE=gdrive:wischeck-backup
 sudo -u wischeck wischeck-backup             # chạy thử
 ```
 

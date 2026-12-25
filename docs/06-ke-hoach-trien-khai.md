@@ -103,7 +103,7 @@ Gói cài đặt là một file `wischeck-<phiên bản>-x86_64-linux.tar.gz` g�
 
 ### Giai đoạn 4. Vận hành
 - [x] Cập nhật phiên bản bằng tag và `install.sh`; quay lui bằng cách đổi symlink `current`.
-- [ ] Sao lưu hằng ngày. **Đang không chạy**, xem mục 6.
+- [x] Sao lưu hằng ngày (sửa lỗi lịch cron ngày 25/12/2026).
 - [ ] Bản sao ngoài máy, thử khôi phục, giám sát uptime.
 
 ### Giai đoạn 5. Trước buổi bảo vệ (tuần 15–16)
@@ -119,7 +119,7 @@ Xếp theo mức ảnh hưởng.
 
 | # | Việc | Vì sao | Cách làm |
 |---|---|---|---|
-| 1 | **Sửa sao lưu hằng đêm** | Cron báo `bad minute` và bỏ qua cả file `/etc/cron.d/wischeck`, vì dòng `RCLONE_REMOTE=` để trống là sai cú pháp. Từ 22/12/2026 mới có một bản sao, do chạy tay | Xóa dòng đó hoặc điền giá trị, rồi kiểm tra log cron: [deploy/README.md §6](../deploy/README.md#6-sao-lưu-và-khôi-phục). `install.sh` cũng cần sửa vì tạo ra dòng này |
+| 1 | ~~Sửa sao lưu hằng đêm~~ | Xong ngày 25/12/2026: cron từng bỏ qua cả file vì dòng `RCLONE_REMOTE=` để trống | Kiểm tra định kỳ `/var/backups/wischeck` có bản mới mỗi ngày: [deploy/README.md §6](../deploy/README.md#6-sao-lưu-và-khôi-phục) |
 | 2 | Cấu hình SMTP hoặc Google OAuth | Từ `v0.6.0` chỉ còn cần cho quản trị viên: mã OTP đang nằm trong log máy chủ | Điền `SMTP_*` hoặc `GOOGLE_*`, khởi động lại dịch vụ |
 | 3 | Bật **Always Use HTTPS** trên Cloudflare | `http://wischeck.tech` đang trả trang luôn, không chuyển sang HTTPS | Dashboard → tên miền → SSL/TLS → Edge Certificates |
 | 4 | Đổi token của tunnel | Token từng được gửi qua kênh chat khi cài đặt | Tạo lại token trên dashboard, cài lại `cloudflared` |

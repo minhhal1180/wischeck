@@ -685,7 +685,7 @@ Chi tiết: [06-ke-hoach-trien-khai.md](06-ke-hoach-trien-khai.md).
 | Thành phần | Cấu hình | Ghi chú |
 |---|---|---|
 | `wischeck` (1 binary: HTML + `/api/v1` + job nền) | Dịch vụ systemd trên VM 2 vCPU / 1 GiB, nghe `127.0.0.1:8080` | Có sẵn `Dockerfile` để chạy cục bộ |
-| PostgreSQL 16 | Cùng VM, kết nối qua unix socket | Script `pg_dump` hằng ngày; lịch cron hiện bị lỗi, xem [06 §6](06-ke-hoach-trien-khai.md#6-việc-còn-lại) |
+| PostgreSQL 16 | Cùng VM, kết nối qua unix socket | Script `pg_dump` chạy bằng cron hằng ngày, giữ 7 bản trên cùng máy; chưa đẩy ra ngoài máy, xem [06 §6](06-ke-hoach-trien-khai.md#6-việc-còn-lại) |
 | HTTPS | Cloudflare Tunnel | Không mở cổng web trên VM |
 | CI/CD | GitHub Actions: fmt → clippy → test (Postgres 14) → kiểm tra quy chuẩn giao diện. Gắn tag `v*`: test → build gói cài đặt → GitHub Release | Cài lên máy chủ bằng `install.sh`, tự quay lại bản cũ nếu lỗi |
 
