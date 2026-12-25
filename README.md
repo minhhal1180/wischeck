@@ -33,6 +33,7 @@ Chi tiết từng yêu cầu: [SRS §4](docs/03-SRS.md#4-yêu-cầu-chức-năng
 | 6 | [Quy chuẩn thiết kế frontend](docs/05-quy-chuan-thiet-ke-frontend.md) | Nền trắng, xanh dương, control góc vuông: màu, chữ, khoảng cách, component, checklist. Token: [tokens.css](docs/design/tokens.css), xem trước: [preview.html](docs/design/preview.html) |
 | 7 | [Kế hoạch triển khai](docs/06-ke-hoach-trien-khai.md) | Hạ tầng đang dùng, cấu hình, tiến độ, việc còn lại, rủi ro |
 | 8 | [Sổ tay triển khai](deploy/README.md) | Từng bước tạo VM, tunnel, cài, cập nhật, sao lưu, khôi phục |
+| 9 | [Sơ đồ hoạt động](docs/07-so-do-trang-thai.md) | 17 state diagram (Mermaid): so sánh, thu thập dữ liệu, tỷ giá, ưu đãi, đăng nhập, cảnh báo, thông báo, phát hành |
 
 Các mục **[CẦN XÁC NHẬN]** cần kiểm chứng hoặc cần giảng viên hướng dẫn đồng ý.
 
